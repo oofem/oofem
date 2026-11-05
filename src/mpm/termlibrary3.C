@@ -49,16 +49,17 @@ void TMBTSigTerm::evaluate (FloatArray& answer, MPElement& cell, GaussPoint* gp,
     FloatMatrix B;
     // Only B is needed here; the generalized state was pushed to the material before this sweep,
     // so the stress is a cache read.
-    this->computeTMgeneralizedStrain(eps, B, cell, gp->giveNaturalCoordinates(), gp->giveMaterialMode(), tstep);
+    this->computeTMgeneralizedStrain(eps, B, cell, gp, gp->giveMaterialMode(), tstep);
     cell.giveCrossSection()->giveMaterial(gp)->giveCharacteristicVector(sig, MatResponseMode::Stress, gp, tstep);
     answer.beTProductOf(B, sig);
 }
 
-void TMBTSigTerm::computeTMgeneralizedStrain (FloatArray& answer, FloatMatrix& B, MPElement& cell, const FloatArray& lcoords, MaterialMode mmode, TimeStep* tstep) const {
+void TMBTSigTerm::computeTMgeneralizedStrain (FloatArray& answer, FloatMatrix& B, MPElement& cell, GaussPoint* gp, MaterialMode mmode, TimeStep* tstep) const {
+    const FloatArray &lcoords = gp->giveNaturalCoordinates();
     FloatArray u, gradT;
     FloatMatrix dndx ;
     cell.getUnknownVector(u, this->field, VM_TotalIntrinsic, tstep);
-    this->grad(B, this->field, this->field->interpolation, cell, lcoords, mmode);
+    this->grad(B, this->field, this->field->interpolation, cell, gp, mmode);
     FloatArray Bu;
     Bu.beProductOf(B, u);
 
@@ -79,7 +80,7 @@ void TMgNTfTerm::evaluate (FloatArray& answer, MPElement& cell, GaussPoint* gp, 
     FloatArray sv(10), Nt, p, gradp, fp;
     FloatMatrix B;
     cell.getUnknownVector(p, this->field, VM_TotalIntrinsic, tstep);
-    this->grad(B, this->field, this->field->interpolation, cell, gp->giveNaturalCoordinates());
+    this->grad(B, this->field, this->field->interpolation, cell, gp);
     this->field->interpolation->evalN(Nt, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&cell));
     double t = Nt.dotProduct(p);
     gradp.beProductOf(B, p);
@@ -241,7 +242,7 @@ InternalTMFluxSourceTerm::InternalTMFluxSourceTerm (const Variable *testField, c
 void InternalTMFluxSourceTerm::evaluate (FloatArray& answer, MPElement& cell, GaussPoint* gp, TimeStep* tstep) const  {
     FloatArray eps, n, f;
     FloatMatrix B, N;
-    this->computeTMgeneralizedStrain(eps, B, cell, gp->giveNaturalCoordinates(), gp->giveMaterialMode(), tstep);
+    this->computeTMgeneralizedStrain(eps, B, cell, gp, gp->giveMaterialMode(), tstep);
     cell.giveCrossSection()->giveMaterial(gp)->giveCharacteristicVector(f, MatResponseMode::IntSource, gp, tstep);
     this->testField->interpolation->evalN(n, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&cell));    
     N.beNMatrixOf(n, testField->size);

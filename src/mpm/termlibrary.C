@@ -54,7 +54,7 @@ BTSigTerm::BTSigTerm (const Variable *testField, const Variable* unknownField) :
 void BTSigTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp, TimeStep* tstep) const {
     FloatMatrix D, B, DB;
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, TangentStiffness, gp, tstep);
-    this->grad(B, this->field, this->field->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+    this->grad(B, this->field, this->field->interpolation, e, gp, gp->giveMaterialMode());
     DB.beProductOf(D, B);
     //answer.plusProductSymmUpper(B, DB, 1.0);
     answer.beTProductOf(B,DB);
@@ -64,7 +64,7 @@ void BTSigTerm::evaluate_lin_add (FloatMatrix& answer, double factor, MPElement&
     // accumulates factor B^T D B directly; only its upper triangle when the term is symmetric (see Term::isSymmetric)
     FloatMatrix D, B, DB;
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, TangentStiffness, gp, tstep);
-    this->grad(B, this->field, this->field->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+    this->grad(B, this->field, this->field->interpolation, e, gp, gp->giveMaterialMode());
     DB.beProductOf(D, B);
     if ( this->isSymmetric(e) ) {
         answer.plusProductSymmUpper(B, DB, factor);
@@ -83,7 +83,7 @@ void BTSigTerm::evaluate (FloatArray& answer, MPElement& cell, GaussPoint* gp, T
     FloatMatrix B;
     // The strain is no longer derived here: it was pushed to the material as part of the
     // generalized state before this sweep, so the stress is a cache read.
-    this->grad(B, this->field, this->field->interpolation, cell, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+    this->grad(B, this->field, this->field->interpolation, cell, gp, gp->giveMaterialMode());
     cell.giveCrossSection()->giveMaterial(gp)->giveCharacteristicVector(sig, Stress, gp, tstep);
     answer.beTProductOf(B, sig);
 }
@@ -95,12 +95,11 @@ void BTSigTerm::getDimensions(Element& cell) const  {
 }
 void BTSigTerm::initializeCell(Element& cell) const  {}
 
-void BTSigTerm::grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const Element& cell, const FloatArray& coords, const MaterialMode mmode) const {
-    FloatMatrix dndx;
+void BTSigTerm::grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const MPElement& cell, GaussPoint* gp, const MaterialMode mmode) const {
     int nnodes = interpol->giveNumberOfNodes(cell.giveGeometryType());
     int ndofs = v->size;
-    // evaluate matrix of derivatives, the member at i,j position contains value of dNi/dxj
-    MPElement::evaldNdx(dndx, interpol, cell, coords);
+    // matrix of derivatives, the member at i,j position contains value of dNi/dxj (kept per thread, see MPElement::evaldNdx)
+    const FloatMatrix &dndx = cell.evaldNdx(interpol, gp);
 
     if ((mmode == _3dMat)|| (mmode == _3dUP) || (mmode == _3dUPV)) {
         // 3D mode only now
@@ -145,7 +144,7 @@ gNTfTerm::gNTfTerm (const Variable *testField, const Variable* unknownField, Mat
 void gNTfTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp, TimeStep* tstep) const  {
     FloatMatrix D, B, DB;
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, lhsType, gp, tstep); // update
-    this->grad(B, this->field, this->field->interpolation, e, gp->giveNaturalCoordinates());
+    this->grad(B, this->field, this->field->interpolation, e, gp);
     DB.beProductOf(D, B);
     answer.beTProductOf(B, DB);
 }
@@ -154,7 +153,7 @@ void gNTfTerm::evaluate_lin_add (FloatMatrix& answer, double factor, MPElement& 
     // accumulates factor B^T D B directly; only its upper triangle when the term is symmetric (see Term::isSymmetric)
     FloatMatrix D, B, DB;
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, lhsType, gp, tstep);
-    this->grad(B, this->field, this->field->interpolation, e, gp->giveNaturalCoordinates());
+    this->grad(B, this->field, this->field->interpolation, e, gp);
     DB.beProductOf(D, B);
     if ( this->isSymmetric(e) ) {
         answer.plusProductSymmUpper(B, DB, factor);
@@ -173,7 +172,7 @@ void gNTfTerm::evaluate (FloatArray& answer, MPElement& cell, GaussPoint* gp, Ti
     FloatMatrix B;
     // The field gradient was pushed to the material as part of the generalized state before this
     // sweep, so the flux is a cache read.
-    this->grad(B, this->field, this->field->interpolation, cell, gp->giveNaturalCoordinates());
+    this->grad(B, this->field, this->field->interpolation, cell, gp);
     cell.giveCrossSection()->giveMaterial(gp)->giveCharacteristicVector(fp, rhsType, gp, tstep);
     answer.beTProductOf(B, fp);
 }
@@ -185,11 +184,9 @@ void gNTfTerm::getDimensions(Element& cell) const  {
 }
 void gNTfTerm::initializeCell(Element& cell) const  {}
 
-void gNTfTerm::grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const Element& cell, const FloatArray& coords) const {
-    FloatMatrix at;
-    // evaluate matrix of derivatives, the member at i,j position contains value of dNi/dxj
-    MPElement::evaldNdx(at, interpol, cell, coords);
-    answer.beTranspositionOf(at);
+void gNTfTerm::grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const MPElement& cell, GaussPoint* gp) const {
+    // matrix of derivatives, the member at i,j position contains value of dNi/dxj (kept per thread, see MPElement::evaldNdx)
+    answer.beTranspositionOf(cell.evaldNdx(interpol, gp));
 }
 
 // BTamN Term (Qp)
@@ -203,7 +200,7 @@ void BTamNTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp,
     this->field->interpolation->evalN(Np, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     m.times(e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicValue(aType, gp, tstep));
     mn.beDyadicProductOf(m, Np);
-    this->grad(B, this->testField, this->testField->interpolation, e, gp->giveNaturalCoordinates(), mmode);
+    this->grad(B, this->testField, this->testField->interpolation, e, gp, mmode);
     answer.beTProductOf(B, mn);
 }
 
@@ -214,7 +211,7 @@ void BTamNTerm::evaluate_lin_add (FloatMatrix& answer, double factor, MPElement&
     MaterialMode mmode = (mode==0)?gp->giveMaterialMode():mode;
     this->field->interpolation->evalN(Np, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     double a = e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicValue(aType, gp, tstep);
-    this->grad(B, this->testField, this->testField->interpolation, e, gp->giveNaturalCoordinates(), mmode);
+    this->grad(B, this->testField, this->testField->interpolation, e, gp, mmode);
     bm.beTProductOf(B, m);
     answer.plusDyadUnsym(bm, Np, a * factor);
 }
@@ -228,7 +225,7 @@ void BTamNTerm::evaluate (FloatArray& answer, MPElement& cell, GaussPoint* gp, T
     cell.getUnknownVector(p, this->field, VM_TotalIntrinsic, tstep);
     this->field->interpolation->evalN(Np, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&cell));
     m.times(cell.giveCrossSection()->giveMaterial(gp)->giveCharacteristicValue(aType, gp, tstep) * Np.dotProduct(p));
-    this->grad(B, this->testField, this->testField->interpolation, cell, gp->giveNaturalCoordinates(), mmode);
+    this->grad(B, this->testField, this->testField->interpolation, cell, gp, mmode);
     answer.beTProductOf(B, m);
 }
 
@@ -238,12 +235,11 @@ void BTamNTerm::getDimensions(Element& cell) const  {
     //return nnodes*ndofs;
 }
 
-void BTamNTerm::grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const Element& cell, const FloatArray& coords, const MaterialMode mmode) const {
- FloatMatrix dndx;
+void BTamNTerm::grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const MPElement& cell, GaussPoint* gp, const MaterialMode mmode) const {
     int nnodes = interpol->giveNumberOfNodes(cell.giveGeometryType());
     int ndofs = v->size;
-    // evaluate matrix of derivatives, the member at i,j position contains value of dNi/dxj
-    MPElement::evaldNdx(dndx, interpol, cell, coords);
+    // matrix of derivatives, the member at i,j position contains value of dNi/dxj (kept per thread, see MPElement::evaldNdx)
+    const FloatMatrix &dndx = cell.evaldNdx(interpol, gp);
 
     if ((mmode == _3dUP) || (mmode == _3dMat)) {
         // 3D mode only now
@@ -289,7 +285,7 @@ void NTamTBTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp
     MaterialMode mmode = (mode==0)?gp->giveMaterialMode():mode;
     this->testField->interpolation->evalN(Np, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     m.times(e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicValue(aType, gp, tstep));
-    this->grad(B, this->field, this->field->interpolation, e, gp->giveNaturalCoordinates(), mmode);
+    this->grad(B, this->field, this->field->interpolation, e, gp, mmode);
     mb.beTProductOf(FloatMatrix::fromArray(m), B);
     FloatMatrix Npm=FloatMatrix::fromArray(Np);
     answer.beProductOf(Npm, mb);
@@ -302,7 +298,7 @@ void NTamTBTerm::evaluate_lin_add (FloatMatrix& answer, double factor, MPElement
     MaterialMode mmode = (mode==0)?gp->giveMaterialMode():mode;
     this->testField->interpolation->evalN(Np, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     double a = e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicValue(aType, gp, tstep);
-    this->grad(B, this->field, this->field->interpolation, e, gp->giveNaturalCoordinates(), mmode);
+    this->grad(B, this->field, this->field->interpolation, e, gp, mmode);
     bm.beTProductOf(B, m);
     answer.plusDyadUnsym(Np, bm, a * factor);
 }
@@ -314,7 +310,7 @@ void NTamTBTerm::evaluate (FloatArray& answer, MPElement& cell, GaussPoint* gp, 
     FloatMatrix B;
     MaterialMode mmode = (mode==0)?gp->giveMaterialMode():mode;
     cell.getUnknownVector(ut, this->field, unknownFieldVMT ,tstep);
-    this->grad(B, this->field, this->field->interpolation, cell, gp->giveNaturalCoordinates(), mmode);
+    this->grad(B, this->field, this->field->interpolation, cell, gp, mmode);
     eps.beProductOf(B, ut);
     this->testField->interpolation->evalN(answer, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&cell));
     answer.times(cell.giveCrossSection()->giveMaterial(gp)->giveCharacteristicValue(aType, gp, tstep) * m.dotProduct(eps));
@@ -326,12 +322,11 @@ void NTamTBTerm::getDimensions(Element& cell) const  {
     //return nnodes*ndofs;
 }
 
-void NTamTBTerm::grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const Element& cell, const FloatArray& coords, const MaterialMode mmode) const {
- FloatMatrix dndx;
+void NTamTBTerm::grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const MPElement& cell, GaussPoint* gp, const MaterialMode mmode) const {
     int nnodes = interpol->giveNumberOfNodes(cell.giveGeometryType());
     int ndofs = v->size;
-    // evaluate matrix of derivatives, the member at i,j position contains value of dNi/dxj
-    MPElement::evaldNdx(dndx, interpol, cell, coords);
+    // matrix of derivatives, the member at i,j position contains value of dNi/dxj (kept per thread, see MPElement::evaldNdx)
+    const FloatMatrix &dndx = cell.evaldNdx(interpol, gp);
 
     if ((mmode == _3dUP) || (mmode == _3dMat)) {
         // 3D mode only now
