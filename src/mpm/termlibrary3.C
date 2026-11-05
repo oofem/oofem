@@ -57,7 +57,6 @@ void TMBTSigTerm::evaluate (FloatArray& answer, MPElement& cell, GaussPoint* gp,
 void TMBTSigTerm::computeTMgeneralizedStrain (FloatArray& answer, FloatMatrix& B, MPElement& cell, GaussPoint* gp, MaterialMode mmode, TimeStep* tstep) const {
     const FloatArray &lcoords = gp->giveNaturalCoordinates();
     FloatArray u, gradT;
-    FloatMatrix dndx ;
     cell.getUnknownVector(u, this->field, VM_TotalIntrinsic, tstep);
     this->grad(B, this->field, this->field->interpolation, cell, gp, mmode);
     FloatArray Bu;
@@ -65,10 +64,10 @@ void TMBTSigTerm::computeTMgeneralizedStrain (FloatArray& answer, FloatMatrix& B
 
     FloatArray rt, Nt;
     cell.getUnknownVector(rt, temperatureField, VM_TotalIntrinsic, tstep);
-    // evaluate matrix of derivatives, the member at i,j position contains value of dNi/dxj
-    this->temperatureField->interpolation->evaldNdx(dndx, lcoords, FEIElementGeometryWrapper(&cell));
+    // matrix of derivatives, the member at i,j position contains value of dNi/dxj; through the cell like the other
+    // gradients (per-thread slots, geometry of the cell)
     // evaluate temperature gradient at given point
-    gradT.beTProductOf(dndx, rt);
+    gradT.beTProductOf(cell.evaldNdx(this->temperatureField->interpolation, gp), rt);
     // evaluate temperature at given point
     this->temperatureField->interpolation->evalN(Nt, lcoords, FEIElementGeometryWrapper(&cell));
     double t = Nt.dotProduct(rt);
