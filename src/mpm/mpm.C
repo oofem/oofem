@@ -310,9 +310,8 @@ MPElement::computeGradSymMatrixAt(FloatMatrix &answer, const Variable *v, GaussP
     const int nnodes = interpol->giveNumberOfNodes( this->giveGeometryType() );
     const int ndofs = v->size;
 
-    // matrix of shape function derivatives; entry (i,j) is dNi/dxj
-    FloatMatrix dndx;
-    MPElement::evaldNdx( dndx, interpol, *this, gp->giveNaturalCoordinates() );
+    // matrix of shape function derivatives; entry (i,j) is dNi/dxj (kept per thread, see evaldNdx)
+    const FloatMatrix &dndx = this->evaldNdx(interpol, gp);
 
     if ( ( mmode == _3dUP ) || ( mmode == _3dUPV ) || ( mmode == _3dMat ) ) {
         answer.resize(6, nnodes * ndofs);
@@ -388,8 +387,7 @@ MPElement::computeGradMatrixAt(FloatMatrix &answer, const Variable *v, GaussPoin
     const FEInterpolation *interpol = v->interpolation;
     const MaterialMode mmode = gp->giveMaterialMode();
 
-    FloatMatrix dndx;
-    MPElement::evaldNdx( dndx, interpol, *this, gp->giveNaturalCoordinates() );
+    const FloatMatrix &dndx = this->evaldNdx(interpol, gp);
     const int nnodes = interpol->giveNumberOfNodes( this->giveGeometryType() );
     const int nsd = 1 * mmodeIs1D(mmode) + 2 * mmodeIs2D(mmode) + 3 * mmodeIs3D(mmode);
 
@@ -420,8 +418,7 @@ MPElement::computeDivMatrixAt(FloatMatrix &answer, const Variable *v, GaussPoint
     const FEInterpolation *interpol = v->interpolation;
     const MaterialMode mmode = gp->giveMaterialMode();
 
-    FloatMatrix dndx;
-    MPElement::evaldNdx( dndx, interpol, *this, gp->giveNaturalCoordinates() );
+    const FloatMatrix &dndx = this->evaldNdx(interpol, gp);
     const int nnodes = interpol->giveNumberOfNodes( this->giveGeometryType() );
     const int nsd = 1 * mmodeIs1D(mmode) + 2 * mmodeIs2D(mmode) + 3 * mmodeIs3D(mmode);
 
@@ -477,8 +474,7 @@ MPElement::applyStateOperatorAt(FloatArray &answer, StateOperator op, const Vari
                 done = true;
             }
         } else {
-            FloatMatrix dndx;
-            MPElement::evaldNdx( dndx, v->interpolation, *this, gp->giveNaturalCoordinates() );
+            const FloatMatrix &dndx = this->evaldNdx(v->interpolation, gp);
             // derivative of component k along direction j, summed over the nodes
             auto du = [&](int k, int j) {
                 double sum = 0.;
