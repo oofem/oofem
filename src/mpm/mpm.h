@@ -638,8 +638,8 @@ protected:
     };
     mutable std::vector< DNdxEntry > dNdxMemo;
     mutable std::vector< double > dNdxPool;
-    /// Volume measure (computeVolumeAround) per integration point, inside the current EvaluationScope memoising geometry.
-    std::vector< std::pair< GaussPoint *, double > > volumeMemo;
+    /// Whether the per-thread slots of a point of given rule may be reused (see evaldNdx).
+    bool reusesSlotsOf(const IntegrationRule *rule) const;
     /// evaldNdx without the memo; mpcell is the cell as an MPElement (nullptr if it is not one).
     static void computeDNdx(FloatMatrix &answer, const FEInterpolation *interpol, const Element &cell, const MPElement *mpcell, const FloatArray &lcoords);
 
@@ -648,7 +648,6 @@ protected:
         std::vector< UnknownGatherEntry >().swap(this->unknownGatherMemo);
         std::vector< DNdxEntry >().swap(this->dNdxMemo);
         std::vector< double >().swap(this->dNdxPool);
-        std::vector< std::pair< GaussPoint *, double > >().swap(this->volumeMemo);
     }
 
 public:
@@ -767,23 +766,8 @@ public:
   {return igp->giveWeight()*this->getGeometryInterpolation()->boundarySurfaceGiveTransformationJacobian(iSurf, igp->giveNaturalCoordinates(), FEIElementGeometryWrapper(this));}
   virtual double computeEdgeVolumeAround(GaussPoint* igp, int iEdge) 
   {return igp->giveWeight()*this->getGeometryInterpolation()->boundaryEdgeGiveTransformationJacobian(iEdge, igp->giveNaturalCoordinates(), FEIElementGeometryWrapper(this));}
-  virtual double computeVolumeAround(GaussPoint* igp) override
-  {
-      // memoised per integration point inside an EvaluationScope memoising geometry, where several terms of the
-      // element are integrated with the same points
-      if ( this->geometryMemoDepth > 0 ) {
-          for ( const auto &entry : this->volumeMemo ) {
-              if ( entry.first == igp ) {
-                  return entry.second;
-              }
-          }
-      }
-      double dV = igp->giveWeight()*this->getGeometryInterpolation()->giveTransformationJacobian(igp->giveNaturalCoordinates(), FEIElementGeometryWrapper(this));
-      if ( this->geometryMemoDepth > 0 ) {
-          this->volumeMemo.emplace_back(igp, dV);
-      }
-      return dV;
-  }
+  /// Volume measure (weight times jacobian) of an integration point, kept per thread like dN/dx (see evaldNdx).
+  double computeVolumeAround(GaussPoint* igp) override;
   
    //const FEInterpolation& getGeometryInterpolation () const override = 0;
    FEInterpolation *giveInterpolation() const override { return const_cast<FEInterpolation*>( this->getGeometryInterpolation()); }
