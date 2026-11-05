@@ -68,7 +68,7 @@ void UPLhsAssembler :: matrixFromElement(FloatMatrix &answer, Element &el, TimeS
     IntArray locu, locp;
     MPElement *e = dynamic_cast<MPElement*>(&el);
     // all terms of the element are evaluated below; they share the gathered unknowns, dN/dx and dV
-    MPElement::EvaluationScope evalScope(*e, true);
+    MPElement::EvaluationScope evalScope(*e);
     int ndofs = e->giveNumberOfDofs();
     answer.resize(ndofs, ndofs);
     answer.zero();
@@ -100,7 +100,7 @@ void UPResidualAssembler :: vectorFromElement(FloatArray &vec, Element &element,
     IntArray locu, locp;
     MPElement *e = dynamic_cast<MPElement*>(&element);
     // all terms of the element are evaluated below; they share the gathered unknowns, dN/dx and dV
-    MPElement::EvaluationScope evalScope(*e, true);
+    MPElement::EvaluationScope evalScope(*e);
     int ndofs = e->giveNumberOfDofs();
     vec.resize(ndofs);
     vec.zero();
@@ -139,7 +139,7 @@ void TMLhsAssembler :: matrixFromElement(FloatMatrix &answer, Element &el, TimeS
     IntArray locu, loct;
     MPElement *e = dynamic_cast<MPElement*>(&el);
     // all terms of the element are evaluated below; they share the gathered unknowns, dN/dx and dV
-    MPElement::EvaluationScope evalScope(*e, true);
+    MPElement::EvaluationScope evalScope(*e);
     int ndofs = e->giveNumberOfDofs();
     answer.resize(ndofs, ndofs);
     answer.zero();
@@ -196,7 +196,7 @@ void TMResidualAssembler :: vectorFromElement(FloatArray &vec, Element &element,
     IntArray locu, loct;
     MPElement *e = dynamic_cast<MPElement*>(&element);
     // all terms of the element are evaluated below; they share the gathered unknowns, dN/dx and dV
-    MPElement::EvaluationScope evalScope(*e, true);
+    MPElement::EvaluationScope evalScope(*e);
     int ndofs = e->giveNumberOfDofs();
     vec.resize(ndofs);
     vec.zero();
@@ -277,7 +277,7 @@ MPMElementLhsAssembler :: matrixFromElement(FloatMatrix &answer, Element &el, Ti
     // both matrices of the element are evaluated below; they share the gathered unknowns, dN/dx and dV
     std::optional< MPElement::EvaluationScope > evalScope;
     if ( auto *e = dynamic_cast< MPElement * >( &el ) ) {
-        evalScope.emplace(*e, true);
+        evalScope.emplace(*e);
     }
     el.giveCharacteristicMatrix(answer, MPM_LhsMatrix, tStep);
     answer.times(this->alpha);
@@ -293,7 +293,7 @@ MPMElementResidualAssembler :: vectorFromElement(FloatArray &vec, Element &eleme
     // the terms of the element residual share the gathered unknowns, dN/dx and dV
     std::optional< MPElement::EvaluationScope > evalScope;
     if ( auto *e = dynamic_cast< MPElement * >( &element ) ) {
-        evalScope.emplace(*e, true);
+        evalScope.emplace(*e);
     }
     element.giveCharacteristicVector(vec, MPM_InternalResidual, mode, tStep);
     mpmScaleElementRows(vec, element, this->dofScale);

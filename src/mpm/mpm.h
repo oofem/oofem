@@ -59,7 +59,6 @@
 #include "stateoperator.h"
 
 #include <map>
-#include <array>
 
 
 namespace oofem {
@@ -553,30 +552,22 @@ class OOFEM_EXPORT MPElement : public Element {
 
     /**
      * Scope of one evaluation of the element (its terms, its state push), in which getUnknownVector gathers each
-     * (field, value mode, time step) only once. The nodal unknowns do not change during such an evaluation, so
-     * it is opened around it; the memo is dropped when the outermost scope ends (no invalidation needed).
-     * With memoiseGeometry, also dN/dx (see evaldNdx) and the volume measure (computeVolumeAround) are memoised;
-     * that pays off only when several terms are evaluated within the scope (e.g. all terms of the element in one
-     * assembler call), as each term visits every point once.
+     * (field, value mode, time step) only once and dN/dx and the volume measure of the integration points are kept per
+     * thread (see evaldNdx, computeVolumeAround), shared by all terms evaluated within it. The nodal unknowns and the
+     * geometry do not change during such an evaluation, so it is opened around it (e.g. all terms of the element in one
+     * assembler call); the memo is dropped when the outermost scope ends (no invalidation needed).
      */
     class EvaluationScope
     {
         MPElement &elem;
-        bool geometry;
     public:
-        EvaluationScope(MPElement &e, bool memoiseGeometry = false) : elem(e), geometry(memoiseGeometry) {
+        EvaluationScope(MPElement &e) : elem(e) {
             if ( elem.evaluationDepth++ == 0 ) {
                 // a new evaluation of the element: the values kept per thread for an earlier one are stale
                 elem.evaluationEpoch = MPElement::newEvaluationEpoch();
             }
-            if ( geometry ) {
-                elem.geometryMemoDepth++;
-            }
         }
         ~EvaluationScope() {
-            if ( geometry ) {
-                elem.geometryMemoDepth--;
-            }
             if ( --elem.evaluationDepth == 0 ) {
                 elem.releaseEvaluationMemos();
             }
@@ -626,28 +617,17 @@ protected:
     unsigned long evaluationEpoch = 0;
     /// A new value for evaluationEpoch, unique per thread.
     static unsigned long newEvaluationEpoch();
-    /// Nesting depth of EvaluationScopes memoising geometry; the dN/dx memo is used only when positive.
-    int geometryMemoDepth = 0;
-    /// dN/dx evaluated inside the current EvaluationScope, per interpolation and local coordinates (see evaldNdx);
-    /// the values are kept in dNdxPool (no allocation per entry).
-    struct DNdxEntry {
-        const FEInterpolation *interpol;
-        std::array< double, 3 > lcoords;
-        int nlcoords, rows, cols;
-        std::size_t offset;
-    };
-    mutable std::vector< DNdxEntry > dNdxMemo;
-    mutable std::vector< double > dNdxPool;
     /// Whether the per-thread slots of a point of given rule may be reused (see evaldNdx).
     bool reusesSlotsOf(const IntegrationRule *rule) const;
-    /// evaldNdx without the memo; mpcell is the cell as an MPElement (nullptr if it is not one).
+    /**
+     * Evaluates the derivatives dN_i/dx_j of the shape functions of an interpolation at a point of a cell (see evaldNdx);
+     * mpcell is the cell as an MPElement (nullptr if it is not one).
+     */
     static void computeDNdx(FloatMatrix &answer, const FEInterpolation *interpol, const Element &cell, const MPElement *mpcell, const FloatArray &lcoords);
 
     /// Frees the memos of the evaluation scope completely, so that no memory stays with the element between evaluations.
     void releaseEvaluationMemos() {
         std::vector< UnknownGatherEntry >().swap(this->unknownGatherMemo);
-        std::vector< DNdxEntry >().swap(this->dNdxMemo);
-        std::vector< double >().swap(this->dNdxPool);
     }
 
 public:
@@ -662,25 +642,14 @@ public:
     virtual bool hasHigherOrderGeometry() const { return false; }
 
     /**
-     * Evaluates the derivatives dN_i/dx_j of the shape functions of an interpolation at a point
-     * of a cell. On a cell with a higher order geometry (MPElement::hasHigherOrderGeometry), they
-     * are the derivatives with respect to the local coordinates, mapped by the Jacobian of the
-     * cell geometry; otherwise the interpolation evaluates them itself.
-     * @param answer Derivatives, one row per shape function, one column per global coordinate.
-     * @param interpol Interpolation of the field.
-     * @param cell Cell.
-     * @param lcoords Local coordinates of the point.
-     * Inside an EvaluationScope of the cell memoising geometry, the result is memoised per interpolation and point,
-     * so that the terms of one element evaluation share it.
-     */
-    static void evaldNdx(FloatMatrix &answer, const FEInterpolation *interpol, const Element &cell, const FloatArray &lcoords);
-
-    /**
-     * Evaluates dN_i/dx_j of the shape functions of an interpolation at an integration point of the receiver (see the
-     * version with local coordinates for their meaning) and returns a reference to them, kept per thread in a slot per
-     * (interpolation, integration rule, point number). Within an EvaluationScope, every term evaluating the receiver
-     * gets the slot computed by the first one, without copying; the integration rules of the receiver only (points of
-     * other, e.g. temporary boundary rules, are evaluated anew at every call).
+     * Evaluates the derivatives dN_i/dx_j of the shape functions of an interpolation at an integration point of the
+     * receiver, one row per shape function, one column per global coordinate. On a cell with a higher order geometry
+     * (hasHigherOrderGeometry), they are the derivatives with respect to the local coordinates, mapped by the Jacobian
+     * of the cell geometry; otherwise the interpolation evaluates them itself.
+     * The result is kept per thread in a slot per (interpolation, integration rule, point number) and a reference to
+     * it is returned. Within an EvaluationScope, every term evaluating the receiver gets the slot computed by the first
+     * one, without copying; the integration rules of the receiver only (points of other, e.g. temporary boundary
+     * rules, are evaluated anew at every call).
      * The reference is valid until the same thread evaluates another element (or another evaluation of the receiver
      * starts): it must not be kept beyond the computation it is taken for.
      */
