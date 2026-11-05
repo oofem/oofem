@@ -108,7 +108,7 @@ void BDalphaPiTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint*
     alphaPi(1,0) = -D(1,1);
     alphaPi(2,0) = -D(2,2);
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, TangentStiffness, gp, tstep);  // 3x3 in 3D
-    evalB(B, this->testField, this->testField->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+    evalB(B, this->testField, this->testField->interpolation, e, gp, gp->giveMaterialMode());
     this->field->interpolation->evalN(Nt, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
 
     DaPI.beProductOf(D, alphaPi);
@@ -128,7 +128,7 @@ void BDalphaPiTerm::evaluate_lin_add (FloatMatrix& answer, double factor, MPElem
     alphaPi(1) = -D(1,1);
     alphaPi(2) = -D(2,2);
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, TangentStiffness, gp, tstep);
-    evalB(B, this->testField, this->testField->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+    evalB(B, this->testField, this->testField->interpolation, e, gp, gp->giveMaterialMode());
     this->field->interpolation->evalN(Nt, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     DaPI.beProductOf(D, alphaPi);
     BDaPI.beTProductOf(B, DaPI);
@@ -155,7 +155,7 @@ void BTdSigmadT::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp
     // aplhaPi term
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, DSigmaDT, gp, tstep);
     this->field->interpolation->evalN(Nt, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
-    evalB(B, this->testField, this->testField->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+    evalB(B, this->testField, this->testField->interpolation, e, gp, gp->giveMaterialMode());
     FloatMatrix Ntm=FloatMatrix::fromArray(Nt, true);
     DB.beProductOf(D, Ntm);
     //answer.plusProductSymmUpper(B, DB, 1.0);
@@ -168,7 +168,7 @@ void BTdSigmadT::evaluate_lin_add (FloatMatrix& answer, double factor, MPElement
     FloatArray d, Bd, Nt;
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, DSigmaDT, gp, tstep);
     this->field->interpolation->evalN(Nt, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
-    evalB(B, this->testField, this->testField->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+    evalB(B, this->testField, this->testField->interpolation, e, gp, gp->giveMaterialMode());
     D.copyColumn(d, 1);
     Bd.beTProductOf(B, d);
     answer.plusDyadUnsym(Bd, Nt, factor);

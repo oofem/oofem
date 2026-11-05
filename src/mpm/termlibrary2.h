@@ -50,7 +50,7 @@ namespace oofem {
  * @param cell 
  * @param coords 
  */
-void deltaB(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const Element& cell, const FloatArray& coords, const MaterialMode mmode) ;
+void deltaB(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const MPElement& cell, GaussPoint* gp, const MaterialMode mmode) ;
 /**
  * @brief Evaluates $B$ = matrix; 
  * 
@@ -60,7 +60,7 @@ void deltaB(FloatMatrix& answer, const Variable *v, const FEInterpolation* inter
  * @param cell 
  * @param coords 
  */
-void evalB(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const Element& cell, const FloatArray& coords, const MaterialMode mmode) ;
+void evalB(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const MPElement& cell, GaussPoint* gp, const MaterialMode mmode) ;
 
 /** evaluetes volume fraction by interpolating the values in gp
  **/
