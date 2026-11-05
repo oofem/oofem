@@ -565,7 +565,10 @@ class OOFEM_EXPORT MPElement : public Element {
         bool geometry;
     public:
         EvaluationScope(MPElement &e, bool memoiseGeometry = false) : elem(e), geometry(memoiseGeometry) {
-            elem.evaluationDepth++;
+            if ( elem.evaluationDepth++ == 0 ) {
+                // a new evaluation of the element: the values kept per thread for an earlier one are stale
+                elem.evaluationEpoch = MPElement::newEvaluationEpoch();
+            }
             if ( geometry ) {
                 elem.geometryMemoDepth++;
             }
@@ -619,6 +622,10 @@ protected:
     std::vector< UnknownGatherEntry > unknownGatherMemo;
     /// Nesting depth of EvaluationScope; the memo is used only when positive.
     int evaluationDepth = 0;
+    /// Identifies the current evaluation of the receiver (set when the outermost EvaluationScope opens), see evaldNdx.
+    unsigned long evaluationEpoch = 0;
+    /// A new value for evaluationEpoch, unique per thread.
+    static unsigned long newEvaluationEpoch();
     /// Nesting depth of EvaluationScopes memoising geometry; the dN/dx memo is used only when positive.
     int geometryMemoDepth = 0;
     /// dN/dx evaluated inside the current EvaluationScope, per interpolation and local coordinates (see evaldNdx);
@@ -668,6 +675,17 @@ public:
      * so that the terms of one element evaluation share it.
      */
     static void evaldNdx(FloatMatrix &answer, const FEInterpolation *interpol, const Element &cell, const FloatArray &lcoords);
+
+    /**
+     * Evaluates dN_i/dx_j of the shape functions of an interpolation at an integration point of the receiver (see the
+     * version with local coordinates for their meaning) and returns a reference to them, kept per thread in a slot per
+     * (interpolation, integration rule, point number). Within an EvaluationScope, every term evaluating the receiver
+     * gets the slot computed by the first one, without copying; the integration rules of the receiver only (points of
+     * other, e.g. temporary boundary rules, are evaluated anew at every call).
+     * The reference is valid until the same thread evaluates another element (or another evaluation of the receiver
+     * starts): it must not be kept beyond the computation it is taken for.
+     */
+    const FloatMatrix &evaldNdx(const FEInterpolation *interpol, GaussPoint *gp) const;
 
     /**
      * @name Interpolation operators for a Variable at an integration point.

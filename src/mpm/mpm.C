@@ -41,6 +41,7 @@
 #include "dofiditem.h"
 #include "unknownnumberingscheme.h"
 #include <algorithm>
+#include <deque>
 
 namespace oofem {
 
@@ -143,6 +144,83 @@ Term::initializeFrom(const std::shared_ptr<InputRecord> &ir, EngngModel* problem
     IR_GIVE_FIELD(ir, name, "testvariable");
     this->testField = problem->giveVariableByName(name);
     IR_GIVE_FIELD(ir, this->mode, "mmode");
+}
+
+
+namespace {
+/**
+ * dN/dx kept per thread for the element evaluation in progress (see MPElement::evaldNdx with an integration point):
+ * a table of slots, indexed by the point number, per (interpolation, integration rule). The tables are reused for
+ * the next element; deques keep the slots in place when they grow, so references to them stay valid.
+ */
+struct DNdxMemo {
+    struct Table {
+        const FEInterpolation *interpol = nullptr;
+        const IntegrationRule *rule = nullptr;
+        std::deque< FloatMatrix > dndx;
+        std::vector< char > valid;
+    };
+    const MPElement *element = nullptr;
+    unsigned long epoch = 0;
+    std::deque< Table > tables;
+    std::size_t used = 0; // tables assigned in the current evaluation
+};
+thread_local DNdxMemo threadDNdxMemo;
+thread_local unsigned long lastEvaluationEpoch = 0;
+} // end anonymous namespace
+
+
+unsigned long
+MPElement::newEvaluationEpoch()
+{
+    return ++lastEvaluationEpoch;
+}
+
+
+const FloatMatrix &
+MPElement::evaldNdx(const FEInterpolation *interpol, GaussPoint *gp) const
+{
+    DNdxMemo &memo = threadDNdxMemo;
+    if ( memo.element != this || memo.epoch != this->evaluationEpoch ) {
+        // another element or another evaluation: reuse the tables for it
+        memo.element = this;
+        memo.epoch = this->evaluationEpoch;
+        memo.used = 0;
+    }
+    const IntegrationRule *rule = gp->giveIntegrationRule();
+    DNdxMemo::Table *table = nullptr;
+    for ( std::size_t i = 0; i < memo.used; i++ ) {
+        if ( memo.tables [ i ].interpol == interpol && memo.tables [ i ].rule == rule ) {
+            table = & memo.tables [ i ];
+            break;
+        }
+    }
+    if ( !table ) {
+        if ( memo.used == memo.tables.size() ) {
+            memo.tables.emplace_back();
+        }
+        table = & memo.tables [ memo.used++ ];
+        table->interpol = interpol;
+        table->rule = rule;
+        std::fill(table->valid.begin(), table->valid.end(), 0);
+    }
+    std::size_t index = gp->giveNumber() - 1;
+    if ( index >= table->dndx.size() ) {
+        table->dndx.resize(index + 1);
+        table->valid.resize(index + 1, 0);
+    }
+    FloatMatrix &slot = table->dndx [ index ];
+    if ( !table->valid [ index ] ) {
+        computeDNdx(slot, interpol, *this, this, gp->giveNaturalCoordinates());
+        // reused only within a scope and for the receiver's own rules, which persist during the evaluation (the
+        // address of a temporary rule may be taken by another one with different points)
+        bool ownRule = false;
+        for ( const auto &ir : this->integrationRulesArray ) {
+            ownRule = ownRule || ir.get() == rule;
+        }
+        table->valid [ index ] = this->evaluationDepth > 0 && ownRule;
+    }
+    return slot;
 }
 
 
