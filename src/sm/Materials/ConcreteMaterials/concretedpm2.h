@@ -81,6 +81,7 @@
 #define _IFT_ConcreteDPM2_psreturn "psreturn"
 #define _IFT_ConcreteDPM2_pssubcontrol "pssubcontrol"
 #define _IFT_ConcreteDPM2_psstats "psstats"
+#define _IFT_ConcreteDPM2_pstangentlevel "pstangentlevel"
 //@}
 
 namespace oofem {
@@ -162,6 +163,26 @@ protected:
 
     /// Subdivision depth at the start of the last plastic return (3D and 1D).
     int startDepth = 0;
+
+    /**
+     * Algorithmic (consistent) tangent of the dedicated plane-stress plastic
+     * stress return, d(effective stress)/d(strain), stored by
+     * ConcreteDPM2::performPlasticityReturn_PlaneStress at every stress
+     * evaluation and read back by ConcreteDPM2::givePlaneStressStiffMtrx for
+     * TangentStiffness requests. The influence of damage is deliberately not
+     * taken into account.
+     *
+     * Like subdivisionDepth, deliberately NOT a temp/committed pair: the
+     * stiffness wanted by a global iteration is the linearization of the most
+     * recent stress evaluation, which initTempStatus must not wipe and which
+     * never needs to be committed. It is not serialized either; after a
+     * restart the flag below is false and the stiffness falls back to the
+     * elastic estimate until the first stress evaluation stores a fresh
+     * linearization.
+     */
+    FloatMatrixF< 3, 3 >planeStressTangent;
+    /// Whether planeStressTangent has been stored since this status was created.
+    bool planeStressTangentValid = false;
 
     double alpha = 0.;
     double tempAlpha = 0.;
@@ -310,6 +331,17 @@ public:
 
     int giveStartDepth() const { return this->startDepth; }
     void setStartDepth(int d) { this->startDepth = d; }
+
+    /// @name Algorithmic tangent of the last plane-stress stress evaluation (effective stress, damage not included).
+    //@{
+    bool hasPlaneStressTangent() const { return this->planeStressTangentValid; }
+    const FloatMatrixF< 3, 3 > &givePlaneStressTangent() const { return this->planeStressTangent; }
+    void letPlaneStressTangentBe(const FloatMatrixF< 3, 3 > &D)
+    {
+        this->planeStressTangent = D;
+        this->planeStressTangentValid = true;
+    }
+    //@}
 
     /**
      * Get the hardening variable of the damage model from the
@@ -731,6 +763,28 @@ public:
         FloatArrayF< 2 >dTheta;      ///< d theta / d s_i  (sgn(0) = 0 convention)
     };
 
+    /**
+     * Consistent linearization of one converged plane-stress return (or of a
+     * group of subincrements treated as one return): the sensitivities of the
+     * final Cartesian stress and of the hardening variable to the trial
+     * Cartesian stress and to the trial hardening variable,
+     *
+     *   delta sigma = T delta sigmaTr + t delta kappaTr
+     *   delta kappa = n . delta sigmaTr + mu delta kappaTr
+     *
+     * For a single return over the whole strain increment, kappaTr is fixed
+     * and the algorithmic stiffness is simply T De. With strain subdivision,
+     * the four blocks feed the recursion that propagates d sigma / d eps and
+     * d kappa / d eps through the subincrements (see
+     * ConcreteDPM2::performPlasticityReturn_PlaneStress_Monotone).
+     */
+    struct PlaneStressLinearization {
+        FloatMatrixF< 3, 3 >T;  ///< d sigma / d sigmaTr
+        FloatArrayF< 3 >t;      ///< d sigma / d kappaTr
+        FloatArrayF< 3 >n;      ///< d kappa / d sigmaTr
+        double mu = 0.;         ///< d kappa / d kappaTr
+    };
+
 
 protected:
     /// Parameters of the yield surface of the plasticity model. fc is the uniaxial compressive strength, ft the uniaxial tensile strength and ecc controls the out of roundness of the deviatoric section.
@@ -829,6 +883,21 @@ protected:
      * single-threaded build; computed results are unaffected either way.
      */
     int psStatsFlag = 0;
+
+    /**
+     * Consistency level of the plane-stress algorithmic tangent when the
+     * strain increment had to be subdivided. The linearization is propagated
+     * subincrement by subincrement (fully consistent) as long as the
+     * subdivision level does not exceed this value; subincrements at deeper
+     * levels are lumped into groups of size 2^-psTangentLevel and each group
+     * is linearized as if it were a single return, which is cheaper but only
+     * approximate. 10 (default) equals the deepest possible subdivision, so
+     * the tangent is always fully consistent; 0 always linearizes the whole
+     * strain increment as one return, evaluated at the final state with the
+     * summed plastic multiplier. Without subdivision the value is irrelevant:
+     * the single return is linearized exactly.
+     */
+    int psTangentLevel = 10;
 
     double e0 = 0.;
 
@@ -1385,8 +1454,11 @@ public:
     /**
      * @name Plane stress stress return.
      * Stress evaluation and update of the internal (plastic and damage) variables
-     * for the plane stress case. The algorithmic tangent stiffness is not provided;
-     * givePlaneStressStiffMtrx falls back to an elastic-times-secant-damage estimate.
+     * for the plane stress case. The stress evaluation also stores the algorithmic
+     * (consistent) tangent of the plastic stress return in the status, propagated
+     * through the strain subdivision up to the level selected by psTangentLevel;
+     * givePlaneStressStiffMtrx returns it for TangentStiffness requests. The
+     * influence of damage on the stiffness is deliberately not taken into account.
      * See doc/... or the hand-off note for the derivation of the formulas below.
      * The legacy generic approach (3d return mapping + out-of-plane strain
      * iteration) can be selected instead via the "oldps 1" input record
@@ -1454,6 +1526,26 @@ public:
     void reportPlaneStressStats(int stepNumber) const;
 
     FloatMatrixF< 4, 4 >computeJacobian_PlaneStress(const PlaneStressInvariants &inv, double kappa, double deltaLambda) const;
+
+    /**
+     * Consistent linearization of a converged plane-stress return at fixed
+     * history variables: the principal trial stresses and the principal
+     * direction are differentiated with respect to the Cartesian trial stress,
+     * the return itself is linearized through the inverse of the Jacobi matrix
+     * evaluated at the converged state, and the final principal stresses are
+     * rotated back; see "Algorithmic stiffness matrix for plane stress" in the
+     * accompanying document. For a group of subincrements treated as one
+     * return, pass the trial stress of the group, the principal values of the
+     * stress at the end of the group, and the summed plastic multiplier.
+     * Throws (from inv()) if the Jacobi matrix is singular.
+     * @param sigTr Trial Cartesian stress of the (sub)step or group.
+     * @param s1 Converged larger in-plane principal stress.
+     * @param s2 Converged smaller in-plane principal stress.
+     * @param kappa Converged hardening variable.
+     * @param deltaLambda Plastic multiplier of the (sub)step or group.
+     */
+    PlaneStressLinearization computeLinearization_PlaneStress(const FloatArrayF< 3 > &sigTr, double s1, double s2,
+                                                              double kappa, double deltaLambda) const;
 
     /// Haigh-Westergaard invariants sig, rho, theta of {s1, s2, 0} and their derivatives w.r.t. s1, s2.
     PlaneStressInvariants computeInvariants_PlaneStress(double s1, double s2) const;

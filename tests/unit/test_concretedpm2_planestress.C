@@ -273,6 +273,81 @@ TEST_CASE( "tests/unit/concretedpm2_planestress", "[ConcreteDPM2]" ) {
         }
     }
 
+    SECTION( "Single-return linearization matches finite differences of the return map" ) {
+        // computeLinearization_PlaneStress delivers the sensitivities of the
+        // converged return to the trial state,
+        //   delta sigma = T delta sigmaTr + t delta kappaTr
+        //   delta kappa = n . delta sigmaTr + mu delta kappaTr
+        // (algoCDPM.tex, "Algorithmic stiffness matrix for plane stress");
+        // the algorithmic stiffness of an unsubdivided step is T De. Check all
+        // four blocks against central finite differences of the full return
+        // map (principal decomposition -> 4x4 Newton solve -> rotation back).
+        //
+        // The default material has hp = 0.5, so the trial value of kappa
+        // genuinely influences the result and t, mu are nontrivial. The trial
+        // states avoid the Lode-angle boundaries (theta = pi/3), where the
+        // return map is documented as non-differentiable, and are modest
+        // excursions for the same reason as in the regular-return section.
+        auto returnMap = [&](const FloatArrayF< 3 > &sigTr, double kappa0,
+                             double &s1, double &s2, double &dl) {
+                             double c, sn;
+                             mat->computePrincipalStress_PlaneStress(sigTr, s1, s2, c, sn);
+                             ConcreteDPM2::ConcreteDPM2_ReturnResult rr = ConcreteDPM2::RR_Unknown;
+                             dl = 0.;
+                             double kap = mat->performRegularReturn_PlaneStress(s1, s2, dl, rr, kappa0);
+                             REQUIRE( rr == ConcreteDPM2::RR_Converged );
+                             return std::make_pair(mat->transformPrincipalToGlobal_PlaneStress(s1, s2, c, sn), kap);
+                         };
+
+        struct TrialCase {
+            FloatArrayF< 3 >sigTr;
+            double kappa0;
+        };
+        std::vector< TrialCase > cases = {
+            { { 1.0, -34.0, 2.0 }, 0.0 },    // compression dominated, mixed with shear
+            { { -33.0, -30.0, 1.5 }, 0.3 },  // biaxial compression, first hardening stage
+            { { 0.5, -33.0, 1.0 }, 1.05 },   // second hardening stage (hp active, qh2 > 1)
+            { { 3.3, 0.5, 0.4 }, 0.0 }       // tension dominated
+        };
+
+        const double hs = 1.e-4;  // MPa, trial-stress perturbation
+        const double hk0 = 1.e-6; // trial-kappa perturbation
+
+        for ( auto &tc : cases ) {
+            CAPTURE( tc.sigTr[0], tc.sigTr[1], tc.sigTr[2], tc.kappa0 );
+            double s1, s2, dl;
+            auto base = returnMap(tc.sigTr, tc.kappa0, s1, s2, dl);
+            auto lin = mat->computeLinearization_PlaneStress(tc.sigTr, s1, s2, base.second, dl);
+
+            for ( int j = 0; j < 3; j++ ) {
+                auto sigPlus = tc.sigTr;
+                auto sigMinus = tc.sigTr;
+                sigPlus[j] += hs;
+                sigMinus[j] -= hs;
+                double p1, p2, pdl;
+                auto plus = returnMap(sigPlus, tc.kappa0, p1, p2, pdl);
+                auto minus = returnMap(sigMinus, tc.kappa0, p1, p2, pdl);
+
+                for ( int i = 0; i < 3; i++ ) {
+                    double fd = ( plus.first[i] - minus.first[i] ) / ( 2. * hs );
+                    CHECK( closeEnough(lin.T.at(i + 1, j + 1), fd, 1.e-3, 1.e-5) );
+                }
+                double fdKappa = ( plus.second - minus.second ) / ( 2. * hs );
+                CHECK( closeEnough(lin.n[j], fdKappa, 1.e-3, 1.e-6) );
+            }
+
+            double p1, p2, pdl;
+            auto kPlus = returnMap(tc.sigTr, tc.kappa0 + hk0, p1, p2, pdl);
+            auto kMinus = returnMap(tc.sigTr, tc.kappa0 - hk0, p1, p2, pdl);
+            for ( int i = 0; i < 3; i++ ) {
+                double fd = ( kPlus.first[i] - kMinus.first[i] ) / ( 2. * hk0 );
+                CHECK( closeEnough(lin.t[i], fd, 1.e-3, 1.e-4) );
+            }
+            double fdMu = ( kPlus.second - kMinus.second ) / ( 2. * hk0 );
+            CHECK( closeEnough(lin.mu, fdMu, 1.e-3, 1.e-6) );
+        }
+    }
+
     SECTION( "g3 out-of-plane chain rule factors match finite differences of the full 3D invariants" ) {
         // g3 = (1/3) dg/dsigV - (s1+s2)/(3 rho) dg/drho is derived from the full
         // 3D invariants differentiated w.r.t. sigma_3 and evaluated at sigma_3 = 0
