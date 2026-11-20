@@ -110,6 +110,9 @@ void TSplineInterpolation :: initializeFrom(const std::shared_ptr<InputRecord> &
     }
 
     IR_GIVE_FIELD(ir, this->weights, _IFT_TSplineInterpolation_weights);
+    if ( this->weights.giveSize() != totalNumberOfControlPoints ) {
+        throw ValueInputException(ir, _IFT_TSplineInterpolation_weights, "the number of weights must equal the number of control points");
+    }
 }
 
 

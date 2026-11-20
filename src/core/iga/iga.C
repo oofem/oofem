@@ -223,6 +223,8 @@ void IGATSplineElement :: initializeFrom(const std::shared_ptr<InputRecord> &ir,
     TSplineInterpolation *interpol = static_cast< TSplineInterpolation * >( this->giveInterpolation() );
     Element :: initializeFrom(ir, priority); // read nodes , material, cross section
 
+    // the interpolation reads the local knot vectors of all control points (= nodes), so it needs their number
+    interpol->setNumberOfControlPoints( this->dofManArray.giveSize() );
     interpol->initializeFrom(ir, pm, this->number, priority); // read geometry
 }
 
