@@ -65,7 +65,7 @@ void NURBSInterpolation :: evalN(FloatArray &answer, const FloatArray &lcoords, 
     IntArray span(nsd);
     double sum = 0.0, val;
     int count, c = 1;
-    std :: vector< FloatArray >N;
+    std :: vector< FloatArray >N(nsd);
 
     if ( gw.knotSpan ) {
         span = * gw.knotSpan;

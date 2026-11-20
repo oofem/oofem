@@ -44,6 +44,9 @@ public:
     const Element_Geometry_Type giveGeometryType() const override { return EGT_unknown; }
 };
 
+// The quadratic Bernstein polynomials (the B-spline basis on the knots 0 0 0 1 1 1)
+double bernstein2(int i, double t) { return i == 0 ? ( 1. - t ) * ( 1. - t ) : i == 1 ? 2. * t * ( 1. - t ) : t * t; }
+
 } // namespace
 
 TEST_CASE( "tests/unit/iga_interpolation/bspline_end_of_knot_vector", "[IGA]" ) {
@@ -119,4 +122,28 @@ TEST_CASE( "tests/unit/iga_interpolation/bspline_trilinear_cube", "[IGA]" ) {
             }
         }
     }
+}
+
+TEST_CASE( "tests/unit/iga_interpolation/nurbs_basis_with_weights", "[IGA]" ) {
+    // quadratic x linear patch with one knot span and non-unit weights
+    TestPatch< NURBSInterpolation > patch( { 2, 1 }, { VecX({ 0., 0., 0., 1., 1., 1. }), VecX({ 0., 0., 1., 1. }) } );
+    FloatArray w = Vec6(1.0, 0.7, 1.3, 0.9, 1.6, 1.1);
+    patch.setWeights(w);
+    IntArray span = { 2, 1 };
+    TestGeometry geo( { { 0., 0., 0. }, { 1., 0., 0. }, { 2., 0., 0. }, { 0., 1., 0. }, { 1., 1., 0. }, { 2., 1., 0. } }, & span );
+
+    double u = 0.3, v = 0.6;
+    FloatArray N;
+    patch.evalN(N, Vec2(u, v), geo);
+    REQUIRE( N.giveSize() == 6 );
+    // R_i = w_i B_i / sum_k(w_k B_k), B = Bu(u) Bv(v), u index fastest
+    double Bv [ 2 ] = { 1. - v, v };
+    double sum = 0.;
+    for ( int k = 0; k < 6; k++ ) {
+        sum += w [ k ] * bernstein2(k % 3, u) * Bv [ k / 3 ];
+    }
+    for ( int k = 0; k < 6; k++ ) {
+        CHECK_THAT( N [ k ], WithinAbs(w [ k ] * bernstein2(k % 3, u) * Bv [ k / 3 ] / sum, 1.e-14) );
+    }
+    CHECK_THAT( N.sum(), WithinAbs(1., 1.e-14) );
 }
