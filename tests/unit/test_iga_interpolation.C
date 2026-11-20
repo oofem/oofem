@@ -86,3 +86,37 @@ TEST_CASE( "tests/unit/iga_interpolation/bspline_parameter_outside_knot_vector",
     REQUIRE_THROWS( curve.evalN(N, Vec1(-0.5), geo) );
     REQUIRE_THROWS( curve.evalN(N, Vec1( std::nan("") ), geo) );
 }
+
+TEST_CASE( "tests/unit/iga_interpolation/bspline_trilinear_cube", "[IGA]" ) {
+    // trilinear patch of the unit cube, control points numbered with u fastest: x = u, y = v, z = t
+    FloatArray U = VecX({ 0., 0., 1., 1. });
+    TestPatch< BSplineInterpolation > cube( { 1, 1, 1 }, { U, U, U } );
+    std::vector< Coordinates > points;
+    for ( int k = 0; k < 2; k++ ) {
+        for ( int j = 0; j < 2; j++ ) {
+            for ( int i = 0; i < 2; i++ ) {
+                points.push_back( { double( i ), double( j ), double( k ) } );
+            }
+        }
+    }
+    TestGeometry geo(points);
+
+    FloatArray xi = Vec3(0.3, 0.6, 0.2);
+    FloatMatrix dNdx;
+    double J = cube.evaldNdx(dNdx, xi, geo);
+    CHECK_THAT( J, WithinAbs(1., 1.e-14) );
+    REQUIRE( dNdx.giveNumberOfRows() == 8 );
+    // N = Nu(u) Nv(v) Nt(t) with the linear functions (1 - s, s); on the unit cube dN/dx = dN/du etc.
+    int c = 1;
+    for ( int k = 0; k < 2; k++ ) {
+        for ( int j = 0; j < 2; j++ ) {
+            for ( int i = 0; i < 2; i++, c++ ) {
+                double nu = i ? xi [ 0 ] : 1. - xi [ 0 ], nv = j ? xi [ 1 ] : 1. - xi [ 1 ], nt = k ? xi [ 2 ] : 1. - xi [ 2 ];
+                double du = i ? 1. : -1., dv = j ? 1. : -1., dt = k ? 1. : -1.;
+                CHECK_THAT( dNdx.at(c, 1), WithinAbs(du * nv * nt, 1.e-14) );
+                CHECK_THAT( dNdx.at(c, 2), WithinAbs(nu * dv * nt, 1.e-14) );
+                CHECK_THAT( dNdx.at(c, 3), WithinAbs(nu * nv * dt, 1.e-14) );
+            }
+        }
+    }
+}

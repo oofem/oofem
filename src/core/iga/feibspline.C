@@ -330,7 +330,7 @@ double BSplineInterpolation :: evaldNdx(FloatMatrix &answer, const FloatArray &l
 
                     tmp2[0] += ders [ 0 ](0, k) * vertexCoords[0];                // sum(Nu*x)
                     tmp2[1] += ders [ 0 ](0, k) * vertexCoords[1];                // sum(Nu*y)
-                    tmp2[2] += ders [ 0 ](0, k) * vertexCoords[2];                // sum(Nu*y)
+                    tmp2[2] += ders [ 0 ](0, k) * vertexCoords[2];                // sum(Nu*z)
                 }
 
                 ind += numberOfControlPoints [ 0 ];
@@ -341,11 +341,11 @@ double BSplineInterpolation :: evaldNdx(FloatMatrix &answer, const FloatArray &l
 
                 temp2[0] += ders [ 1 ](1, l) * tmp2[0];            // sum(dNv/dv*sum(Nu*x))
                 temp2[1] += ders [ 1 ](1, l) * tmp2[1];            // sum(dNv/dv*sum(Nu*y))
-                temp2[2] += ders [ 1 ](1, l) * tmp2[1];            // sum(dNv/dv*sum(Nu*z))
+                temp2[2] += ders [ 1 ](1, l) * tmp2[2];            // sum(dNv/dv*sum(Nu*z))
 
                 temp3[0] += ders [ 1 ](0, l) * tmp2[0];            // sum(Nv*sum(Nu*x))
                 temp3[1] += ders [ 1 ](0, l) * tmp2[1];            // sum(Nv*sum(Nu*y))
-                temp3[2] += ders [ 1 ](0, l) * tmp2[1];            // sum(Nv*sum(Nu*z))
+                temp3[2] += ders [ 1 ](0, l) * tmp2[2];            // sum(Nv*sum(Nu*z))
             }
 
             ind = indx + numberOfControlPoints [ 0 ] * numberOfControlPoints [ 1 ];
