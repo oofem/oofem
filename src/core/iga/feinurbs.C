@@ -350,7 +350,7 @@ double NURBSInterpolation :: evaldNdx(FloatMatrix &answer, const FloatArray &lco
         for ( int k = 0; k <= degree [ 0 ]; k++ ) {
             double w = this->weights.at(ind + k);
             // [dNu/du*w*sum(Nu*w) - Nu*w*sum(dNu/du*w)] / [J*sum(Nu*w)^2]
-            answer(cnt, 0) = ders [ 0 ](1, k) * w * weight - ders [ 0 ](0, k) * w * wders[1] / product;
+            answer(cnt, 0) = ( ders [ 0 ](1, k) * w * weight - ders [ 0 ](0, k) * w * wders[1] ) / product;
             cnt++;
         }
     } else if ( nsd == 2 ) {

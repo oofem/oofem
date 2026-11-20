@@ -46,6 +46,8 @@ public:
 
 // The quadratic Bernstein polynomials (the B-spline basis on the knots 0 0 0 1 1 1)
 double bernstein2(int i, double t) { return i == 0 ? ( 1. - t ) * ( 1. - t ) : i == 1 ? 2. * t * ( 1. - t ) : t * t; }
+// and their derivatives
+double dbernstein2(int i, double t) { return i == 0 ? -2. * ( 1. - t ) : i == 1 ? 2. - 4. * t : 2. * t; }
 
 } // namespace
 
@@ -146,4 +148,38 @@ TEST_CASE( "tests/unit/iga_interpolation/nurbs_basis_with_weights", "[IGA]" ) {
         CHECK_THAT( N [ k ], WithinAbs(w [ k ] * bernstein2(k % 3, u) * Bv [ k / 3 ] / sum, 1.e-14) );
     }
     CHECK_THAT( N.sum(), WithinAbs(1., 1.e-14) );
+}
+
+TEST_CASE( "tests/unit/iga_interpolation/nurbs_curve_derivatives", "[IGA]" ) {
+    // quadratic curve with the control points x = 0, 1, 2
+    TestPatch< NURBSInterpolation > curve( { 2 }, { VecX({ 0., 0., 0., 1., 1., 1. }) } );
+    TestGeometry geo( { { 0., 0., 0. }, { 1., 0., 0. }, { 2., 0., 0. } } );
+    double xi = 0.3;
+
+    // unit weights: x = 2 xi, so dN/dx = dN/dxi / 2
+    curve.setWeights( Vec3(1., 1., 1.) );
+    FloatMatrix dNdx;
+    double J = curve.evaldNdx(dNdx, Vec1(xi), geo);
+    CHECK_THAT( J, WithinAbs(2., 1.e-14) );
+    for ( int k = 0; k < 3; k++ ) {
+        CHECK_THAT( dNdx(k, 0), WithinAbs(dbernstein2(k, xi) / 2., 1.e-14) );
+    }
+
+    // non-unit weights: dR/dx = (dR/dxi) / (dx/dxi) with R = w B / W, W = sum(w B)
+    FloatArray w = Vec3(1., 2., 1.);
+    curve.setWeights(w);
+    double W = 0., dW = 0., dx = 0., dR [ 3 ];
+    for ( int k = 0; k < 3; k++ ) {
+        W += w [ k ] * bernstein2(k, xi);
+        dW += w [ k ] * dbernstein2(k, xi);
+    }
+    for ( int k = 0; k < 3; k++ ) {
+        dR [ k ] = w [ k ] * ( dbernstein2(k, xi) * W - bernstein2(k, xi) * dW ) / ( W * W );
+        dx += dR [ k ] * k; // x_k = k
+    }
+    J = curve.evaldNdx(dNdx, Vec1(xi), geo);
+    CHECK_THAT( J, WithinAbs(dx, 1.e-14) );
+    for ( int k = 0; k < 3; k++ ) {
+        CHECK_THAT( dNdx(k, 0), WithinAbs(dR [ k ] / dx, 1.e-14) );
+    }
 }
