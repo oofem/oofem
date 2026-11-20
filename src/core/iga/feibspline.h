@@ -245,16 +245,16 @@ protected:
     /**
      * Determines the knot span index (Algorithm A2.1 from the NURBS book)
      *
-     * Determines the knot span for which there exists non-zero basis
-     * functions. The span is the index k for which the parameter
-     * u is valid in the (u_k,u_{k+1}] range.
+     * Returns the index k such that U[k] <= u < U[k+1]. At an internal knot this
+     * selects the nonzero span on its right. The right endpoint u = U[n+1] is
+     * assigned to the last span, k = n.
      *
      * @param n Number of control points - 1.
      * @param u Parametric value.
      * @param p Degree.
      * @param U Knot vector.
      * @return Span index at u (zero based).
-     * @warning Parameter u must be in a valid range.
+     * @warning Parameters outside [U[p], U[n+1]] (and NaN) are rejected with an error; no endpoint tolerance is applied.
      */
     int findSpan(int n, int p, double u, const FloatArray &U) const;
     /**

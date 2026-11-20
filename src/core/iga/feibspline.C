@@ -184,7 +184,7 @@ void BSplineInterpolation :: evalN(FloatArray &answer, const FloatArray &lcoords
         span = * gw.knotSpan;
     } else {
         for ( int i = 0; i < nsd; i++ ) {
-            span[i] = this->findSpan(numberOfControlPoints [ i ], degree [ i ], lcoords[i], knotVector [ i ]);
+            span[i] = this->findSpan(numberOfControlPoints [ i ] - 1, degree [ i ], lcoords[i], knotVector [ i ]);
         }
     }
 
@@ -230,7 +230,7 @@ double BSplineInterpolation :: evaldNdx(FloatMatrix &answer, const FloatArray &l
         span = * gw.knotSpan;
     } else {
         for ( int i = 0; i < nsd; i++ ) {
-            span[i] = this->findSpan(numberOfControlPoints [ i ], degree [ i ], lcoords[i], knotVector [ i ]);
+            span[i] = this->findSpan(numberOfControlPoints [ i ] - 1, degree [ i ], lcoords[i], knotVector [ i ]);
         }
     }
 
@@ -409,7 +409,7 @@ void BSplineInterpolation :: local2global(Coordinates &answer, const FloatArray 
         span = * gw.knotSpan;
     } else {
         for ( int i = 0; i < nsd; i++ ) {
-            span[i] = this->findSpan(numberOfControlPoints [ i ], degree [ i ], lcoords[i], knotVector [ i ]);
+            span[i] = this->findSpan(numberOfControlPoints [ i ] - 1, degree [ i ], lcoords[i], knotVector [ i ]);
         }
     }
 
@@ -490,7 +490,7 @@ void BSplineInterpolation :: giveJacobianMatrixAt(FloatMatrix &jacobian, const F
         span = * gw.knotSpan;
     } else {
         for ( int i = 0; i < nsd; i++ ) {
-            span[i] = this->findSpan(numberOfControlPoints [ i ], degree [ i ], lcoords[i], knotVector [ i ]);
+            span[i] = this->findSpan(numberOfControlPoints [ i ] - 1, degree [ i ], lcoords[i], knotVector [ i ]);
         }
     }
 
@@ -769,10 +769,13 @@ void BSplineInterpolation :: dersBasisFuns(int n, double u, int span, int p, con
 // and can be retrieved for given spatial dimension;
 // however in such a case this function could not be used for span localization in local knot vector of TSpline
 
-// jaky ma vyznam const = ve funkci se objekt nesmi zmenit
-
 int BSplineInterpolation :: findSpan(int n, int p, double u, const FloatArray &U) const
 {
+    // the bisection below never ends for u outside the knot vector and returns an arbitrary span for NaN
+    if ( !( u >= U [ p ] && u <= U [ n + 1 ] ) ) {
+        OOFEM_ERROR("Parameter %g lies outside the knot vector <%g, %g>", u, U [ p ], U [ n + 1 ]);
+    }
+
     if ( u == U [ n + 1 ] ) {
         return n;
     }
