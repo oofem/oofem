@@ -98,22 +98,16 @@ LatticeCrossSection :: initializeFrom(const std::shared_ptr<InputRecord> &ir)
     IR_GIVE_OPTIONAL_FIELD(ir, value, _IFT_LatticeCrossSection_ik);
     propertyDictionary.add(CS_TorsionConstantX, value);
 
-    double beamshearcoeff = 1.;
+    double beamshearcoeff = 0.;
     IR_GIVE_OPTIONAL_FIELD(ir, beamshearcoeff, _IFT_LatticeCrossSection_shearcoeff);
     propertyDictionary.add(CS_BeamShearCoeff, beamshearcoeff);
 
     value = 0.0;
     IR_GIVE_OPTIONAL_FIELD(ir, value, _IFT_LatticeCrossSection_shearareay);
-    if ( value == 0.0 ) {
-        value = beamshearcoeff * area;
-    }
     propertyDictionary.add(CS_ShearAreaY, value);
 
     value = 0.0;
     IR_GIVE_OPTIONAL_FIELD(ir, value, _IFT_LatticeCrossSection_shearareaz);
-    if ( value == 0.0 ) {
-        value = beamshearcoeff * area;
-    }
     propertyDictionary.add(CS_ShearAreaZ, value);
 
     this->shape = 0;
@@ -132,6 +126,17 @@ LatticeCrossSection :: initializeFrom(const std::shared_ptr<InputRecord> &ir)
     }
     // nLayers > 1 takes effect only if the consuming element supplies a shellnormal;
     // the element-level isHybridShell() makes the final decision.
+}
+
+double
+LatticeCrossSection :: giveShearArea(CrossSectionProperty key, double elementArea, double defaultCoeff)
+{
+    double shearArea = this->give(key, ( GaussPoint * ) nullptr);
+    if ( shearArea > 0. ) {
+        return shearArea;
+    }
+    double coeff = this->give(CS_BeamShearCoeff, ( GaussPoint * ) nullptr);
+    return ( coeff > 0. ? coeff : defaultCoeff ) * elementArea;
 }
 
 double LatticeCrossSection :: giveLatticeStress1d(double strain, GaussPoint *gp, TimeStep *tStep) const

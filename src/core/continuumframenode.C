@@ -43,6 +43,8 @@
 #include "feinterpol.h"
 #include "classfactory.h"
 
+#include <cmath>
+
 namespace oofem {
 REGISTER_DofManager(ContinuumFrameNode);
 
@@ -104,6 +106,21 @@ void ContinuumFrameNode :: postInitialize()
         OOFEM_ERROR("Continuum frame node %d: master element %d is a 2d triangle (x-y plane); only the "
                     "rotation R_w can be slaved, R_u and R_v must be free or fixed.",
                     this->giveNumber(), this->masterElement);
+    }
+    // The curl about z needs a host in a plane z = const that carries u and v.
+    if ( is2d ) {
+        const double z1 = e->giveNode(1)->giveCoordinate(3);
+        const double size = std::hypot(e->giveNode(2)->giveCoordinate(1) - e->giveNode(1)->giveCoordinate(1),
+                                       e->giveNode(2)->giveCoordinate(2) - e->giveNode(1)->giveCoordinate(2) );
+        for ( int i = 1; i <= e->giveNumberOfNodes(); ++i ) {
+            Node *masterNode = e->giveNode(i);
+            if ( fabs(masterNode->giveCoordinate(3) - z1) > 1.e-8 * size ||
+                 !masterNode->hasDofID(D_u) || !masterNode->hasDofID(D_v) ) {
+                OOFEM_ERROR("Continuum frame node %d: triangular master element %d must lie parallel to the x-y "
+                            "plane and have D_u and D_v in all nodes.",
+                            this->giveNumber(), this->masterElement);
+            }
+        }
     }
 
     FEInterpolation *fei = e->giveInterpolation();

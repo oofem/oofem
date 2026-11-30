@@ -76,6 +76,10 @@ public:
 
     double computeVolumeAround(GaussPoint *aGaussPoint) override;
 
+    void computeLumpedMassMatrix(FloatMatrix &answer, TimeStep *tStep) override;
+    void computeMassMatrix(FloatMatrix &answer, TimeStep *tStep) override
+    { this->computeLumpedMassMatrix(answer, tStep); }
+
     double giveLength() override;
 
     double giveArea(GaussPoint *gp) override

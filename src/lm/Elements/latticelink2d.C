@@ -80,6 +80,20 @@ LatticeLink2d :: computeVolumeAround(GaussPoint *aGaussPoint)
 
 
 void
+LatticeLink2d :: computeLumpedMassMatrix(FloatMatrix &answer, TimeStep *tStep)
+// Valid in both local and global axes.
+{
+    GaussPoint *gp = integrationRulesArray [ 0 ]->getIntegrationPoint(0);
+    double density = static_cast< LatticeCrossSection * >( this->giveCrossSection() )->give('d', gp);
+    double halfMass = density * computeVolumeAround(gp) / 2.;
+    answer.resize(computeNumberOfDofs(), computeNumberOfDofs() );
+    answer.zero();
+    answer.at(1, 1) = answer.at(2, 2) = halfMass;
+    answer.at(4, 4) = answer.at(5, 5) = halfMass;
+}
+
+
+void
 LatticeLink2d :: computeBmatrixAt(GaussPoint *aGaussPoint, FloatMatrix &answer, int li, int ui)
 // Returns the strain matrix of the receiver.
 {
@@ -182,7 +196,14 @@ LatticeLink2d :: giveLocalCoordinateSystem(FloatMatrix &answer)
         computeGeometryProperties();
     }
 
-    answer = this->localCoordinateSystem;
+    answer.resize(3, 3);
+    answer.zero();
+    for ( int i = 1; i <= 2; i++ ) {
+        for ( int j = 1; j <= 2; j++ ) {
+            answer.at(i, j) = this->localCoordinateSystem.at(i, j);
+        }
+    }
+    answer.at(3, 3) = 1.;
 
     return 1;
 }

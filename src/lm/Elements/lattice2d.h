@@ -96,6 +96,10 @@ public:
     void giveDofManDofIDMask(int inode, IntArray &) const override;
     double computeVolumeAround(GaussPoint *gp) override;
 
+    void computeLumpedMassMatrix(FloatMatrix &answer, TimeStep *tStep) override;
+    void computeMassMatrix(FloatMatrix &answer, TimeStep *tStep) override
+    { this->computeLumpedMassMatrix(answer, tStep); }
+
     int giveCrackFlag() override;
 
     double giveCrackWidth() override;

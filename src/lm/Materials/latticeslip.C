@@ -68,12 +68,17 @@ LatticeSlip::initializeFrom(const std::shared_ptr < InputRecord > & ir)
     LatticeLinearElastic::initializeFrom(ir);
 
 
-    //Parameter which relates the shear stiffness to the normal stiffness. Reread this again because we use the stiffness matrix from latticelinearelastic material where the default is 1.
+    //Ratio of lateral and slip stiffness (mandatory, unlike in latticelinearelastic).
     IR_GIVE_FIELD(ir, this->alphaOne, _IFT_LatticeSlip_a1); // Macro
 
-    //Parameter which is used for the definition of bending stiffness. Reread this again because we use the stiffness matrix from latticelinearelastic material where the default is 0. It cannot be zero for latticeslip. Optional; defaults to a1 for backward compatibility.
-    this->alphaTwo = this->alphaOne;
-    IR_GIVE_OPTIONAL_FIELD(ir, this->alphaTwo, _IFT_LatticeSlip_a2); // Macro
+    //Ratio of rotational and slip stiffness. Defaults to a1.
+    if ( !ir->hasField(_IFT_LatticeSlip_a2) ) {
+        this->alphaTwo = this->alphaOne;
+        //Without a3, the torsional ratio follows a2.
+        if ( !ir->hasField(_IFT_LatticeLinearElastic_a3) ) {
+            this->alphaThree = this->alphaTwo;
+        }
+    }
 
     //Parameter which limits the stress in slip direction.
     IR_GIVE_FIELD(ir, tauMax, _IFT_LatticeSlip_t0); // Macro

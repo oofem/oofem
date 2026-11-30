@@ -356,11 +356,9 @@ Lattice2d :: giveJ(GaussPoint *gp)
 double
 Lattice2d :: giveShearArea1(GaussPoint *gp)
 {
-    double r = this->giveCircularRadius();
-    if ( r > 0. ) {
-        return giveSectionProperty(CS_ShearAreaY, 0.9 * this->giveArea(gp) );
-    }
-    return giveSectionProperty(CS_ShearAreaY, 5. / 6. * this->giveArea(gp) );
+    auto *cs = static_cast< LatticeCrossSection * >( this->giveCrossSection() );
+    double defaultCoeff = ( this->giveCircularRadius() > 0. ) ? 0.9 : 5. / 6.;
+    return cs->giveShearArea(CS_ShearAreaY, this->giveArea(gp), defaultCoeff);
 }
 
 
@@ -383,6 +381,20 @@ Lattice2d :: computeVolumeAround(GaussPoint *gp)
     double area = this->giveArea(gp);
     double weight  = gp->giveWeight();
     return weight * 0.5 * this->giveLength() * area;
+}
+
+
+void
+Lattice2d :: computeLumpedMassMatrix(FloatMatrix &answer, TimeStep *tStep)
+// Valid in both local and global axes.
+{
+    GaussPoint *gp = integrationRulesArray [ 0 ]->getIntegrationPoint(0);
+    double density = static_cast< LatticeCrossSection * >( this->giveCrossSection() )->give('d', gp);
+    double halfMass = density * computeVolumeAround(gp) / 2.;
+    answer.resize(computeNumberOfDofs(), computeNumberOfDofs() );
+    answer.zero();
+    answer.at(1, 1) = answer.at(2, 2) = halfMass;
+    answer.at(4, 4) = answer.at(5, 5) = halfMass;
 }
 
 

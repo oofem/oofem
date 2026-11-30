@@ -1,0 +1,55 @@
+lattice2dcoupling.out
+Frame bar (lattice2d) coupled by latticelink2d with a rigid arm to continuum frame nodes in two plane stress triangles. Left side fixed, bar end loaded. The shear area of the bar is shearcoeff times pi r^2.
+LinearStatic nsteps 1 nmodules 1
+errorcheck
+domain 2dplanestress
+OutputManager tstep_all dofman_all element_all
+ndofman 8 nelem 5 ncrosssect 3 nmat 3 nbc 2 nic 0 nltf 1 nset 4
+node 1 coords 3 0. 0. 0.
+node 2 coords 3 1. 0. 0.
+node 3 coords 3 1. 1. 0.
+node 4 coords 3 0. 1. 0.
+continuumframenode 5 coords 3 0.6 0.2 0. dofType 3 2 2 2 dofidmask 3 1 2 6 masterElement 1
+continuumframenode 6 coords 3 0.2 0.6 0. dofType 3 2 2 2 dofidmask 3 1 2 6 masterElement 2
+node 7 coords 3 0.62 0.23 0. dofidmask 3 1 2 6
+node 8 coords 3 0.22 0.63 0. dofidmask 3 1 2 6
+#
+trplanestress2d 1 nodes 3 1 2 3 crossSect 1 mat 1
+trplanestress2d 2 nodes 3 1 3 4 crossSect 1 mat 1
+lattice2d 3 nodes 2 8 7 crossSect 2 mat 2
+latticelink2d 4 nodes 2 5 7 crossSect 3 mat 3 length 0.28 diameter 0.02 dirvector 2 1. -1.
+latticelink2d 5 nodes 2 6 8 crossSect 3 mat 3 length 0.28 diameter 0.02 dirvector 2 1. -1.
+#
+SimpleCS 1 thick 0.1 material 1 set 1
+latticecs 2 material 2 shape 1 radius 0.01 shearcoeff 0.75
+latticecs 3 material 3
+IsoLE 1 d 0. E 30.e9 n 0.2 talpha 0.
+latticeframeelastic 2 d 1. e 2.e11 n 0.3 talpha 0.
+latticeslip 3 talpha 0. d 0. e 30.e9 type 0 t0 1.e20 a1 10. a2 10.
+BoundaryCondition 1 loadTimeFunction 1 dofs 2 1 2 values 2 0. 0. set 2
+NodalLoad 2 loadTimeFunction 1 dofs 3 1 2 6 components 3 4.e5 -2.e5 1.e4 set 3
+ConstantFunction 1 f(t) 1.
+Set 1 elements 2 1 2
+Set 2 nodes 2 1 4
+Set 3 nodes 1 7
+Set 4 elements 3 3 4 5
+#
+# Reference values from an independent assembly of the same model.
+#%BEGIN_CHECK% tolerance 1.e-10
+#NODE tStep 1 number 2 dof 1 unknown d value 6.018493687191e-05
+#NODE tStep 1 number 2 dof 2 unknown d value -9.366350376804e-05
+#NODE tStep 1 number 3 dof 1 unknown d value 8.126675350369e-05
+#NODE tStep 1 number 3 dof 2 unknown d value -9.422906438397e-05
+#NODE tStep 1 number 5 dof 1 unknown d value 4.032732544950e-05
+#NODE tStep 1 number 5 dof 2 unknown d value -5.631121438401e-05
+#NODE tStep 1 number 5 dof 6 unknown d value -5.737266019991e-05
+#NODE tStep 1 number 6 dof 1 unknown d value 1.625335070074e-05
+#NODE tStep 1 number 6 dof 2 unknown d value -1.884581287679e-05
+#NODE tStep 1 number 6 dof 6 unknown d value -4.711453219199e-05
+#NODE tStep 1 number 7 dof 1 unknown d value 5.404270546913e-04
+#NODE tStep 1 number 7 dof 2 unknown d value -5.183365146730e-04
+#NODE tStep 1 number 7 dof 6 unknown d value -5.539928775252e-05
+#NODE tStep 1 number 8 dof 1 unknown d value 1.066457653079e-04
+#NODE tStep 1 number 8 dof 2 unknown d value -1.083737504434e-04
+#NODE tStep 1 number 8 dof 6 unknown d value -4.703587024842e-05
+#%END_CHECK%

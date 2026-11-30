@@ -106,6 +106,12 @@ force :math:`V` and the bending moment :math:`M_z`. The element has a single
 integration point, so the bending moment is constant within each element and
 several elements per member are needed where yielding is expected.
 
+The shear area is :param:`shearareay` if given, otherwise :param:`shearcoeff` times the
+area used by the element, with the default coefficient 0.9 for the circular section.
+Without ``shape 1``, the section is the rectangle :param:`width` :math:`\times`
+:param:`thick` and the default coefficient is 5/6. A three-dimensional polygon section
+of lattice3d uses its full area instead.
+
 latticeboundary2D element
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -286,7 +292,7 @@ first axis along :param:`dirvector`: slip along the bar, lateral jump across it 
 relative rotation. The material is evaluated in 2d lattice mode, i.e. as the components
 1, 2 and 6 of the 3d lattice material, so the same bond materials (e.g. ``latticeslip``,
 with :param:`a1` scaling the lateral and :param:`a2` the rotational stiffness) can be used
-in 2d and 3d. The bond area is :math:`\pi` :param:`diameter` :param:`length`. The input
+in 2d and 3d. If :param:`a2` is not given, it is equal to :param:`a1`. The bond area is :math:`\pi` :param:`diameter` :param:`length`. The input
 parameters are shown in :numref:`latticelink2dsummary`.
 
 .. table:: latticelink2d element summary
@@ -306,7 +312,11 @@ parameters are shown in :numref:`latticelink2dsummary`.
    |                          | required in each node.                                                                       |
    +--------------------------+----------------------------------------------------------------------------------------------+
    | Tests/Examples           | `lm/latticelink2d01.in                                                                       |
-   |                          | <https://github.com/oofem/oofem/blob/devel/tests/regression/lm/latticelink2d01.in>`_         |
+   |                          | <https://github.com/oofem/oofem/blob/devel/tests/regression/lm/latticelink2d01.in>`_,        |
+   |                          | `lm/latticelink2d02.in                                                                       |
+   |                          | <https://github.com/oofem/oofem/blob/devel/tests/regression/lm/latticelink2d02.in>`_,        |
+   |                          | `lm/lattice2dcoupling.in                                                                     |
+   |                          | <https://github.com/oofem/oofem/blob/devel/tests/regression/lm/lattice2dcoupling.in>`_       |
    +--------------------------+----------------------------------------------------------------------------------------------+
 
 Latticelink3d
