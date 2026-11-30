@@ -118,6 +118,7 @@ ConcreteDPM2Status::updateYourself(TimeStep *tStep)
     // it is no longer binding: let the next step start from the full strain
     // increment again.
     this->subdivisionDepth = 0;
+    this->startDepth = 0;
 
     // update variables defined in ConcreteDPM2Status
 
@@ -1049,7 +1050,7 @@ ConcreteDPM2::giveRealStressVector_1d(const FloatArrayF< 1 > &fullStrainVector, 
 
     double stress;
     if ( this->damageFlag != 0 ) { //Apply damage
-        auto damages = computeDamage1d(strain, dt, gp, tStep, alpha, effectiveStress);
+        auto damages = computeDamage1d(strain, gp, alpha, effectiveStress);
 
         double effectiveStressTension = ( effectiveStress >= 0. ) ? effectiveStress : 0.;
         double effectiveStressCompression = ( effectiveStress < 0. ) ? effectiveStress : 0.;
@@ -1237,7 +1238,7 @@ ConcreteDPM2::computeDamage(const FloatArrayF< 6 > &strain,
 
 
 FloatArrayF< 2 >
-ConcreteDPM2::computeDamage1d(double strain, double deltaTime, GaussPoint *gp, TimeStep *tStep, double tempAlpha, double effectiveStress) const
+ConcreteDPM2::computeDamage1d(double strain, GaussPoint *gp, double tempAlpha, double effectiveStress) const
 {
     auto status = static_cast< ConcreteDPM2Status * >( this->giveStatus(gp) );
 
@@ -1426,13 +1427,15 @@ ConcreteDPM2::give1dStressStiffMtrx(MatResponseMode mode, GaussPoint *gp, TimeSt
             if ( this->numTangent ) {
                 return this->compute1dNumericalTangent(gp, tStep);
             }
-            return this->compute1dTangentStiffness(gp, tStep);
+            // The return ended elastically if the plastic multiplier is zero: use the secant below.
+            if ( status->giveDeltaLambda() > 0. ) {
+                return this->compute1dTangentStiffness(gp, tStep);
+            }
         }
     }
 
     if ( mode == SecantStiffness || mode == TangentStiffness ) {
-        double strain = status->giveTempStrainVector().at(1);
-        double om = ( strain >= 0. || this->damageFlag == 3 ) ? status->giveTempDamageTension() : status->giveTempDamageCompression();
+        double om = ( status->giveTempEffectiveStress().at(1) >= 0. || this->damageFlag == 3 ) ? status->giveTempDamageTension() : status->giveTempDamageCompression();
         if ( om > 0.999999 ) {
             om = 0.999999;
         }
@@ -1459,12 +1462,13 @@ ConcreteDPM2::compute1dTangentStiffness(GaussPoint *gp, TimeStep *tStep) const
     auto invJacobian = inv(jacobian);
     double answer = invJacobian.at(1, 1) * this->eM;
 
-    // Damage scaling: damflag 1 (split) keeps the undamaged Dep; damflag 2/3 (scalar/isotropic)
-    // apply the consistent (1-omega) factor.
+    // Damage scaling. In 1D, the split (damflag 1) reduces to one damage variable selected by the stress sign.
     double omegaTension = min(status->giveTempDamageTension(), 0.999999);
     double omegaCompression = min(status->giveTempDamageCompression(), 0.999999);
     double alpha = status->giveTempAlpha();
-    if ( damageFlag == 2 ) {
+    if ( damageFlag == 1 ) {
+        answer *= 1. - ( sigma >= 0. ? omegaTension : omegaCompression );
+    } else if ( damageFlag == 2 ) {
         answer *= ( 1. - ( 1. - alpha ) * omegaTension ) * ( 1. - alpha * omegaCompression );
     } else if ( damageFlag == 3 ) {
         answer *= ( 1. - omegaTension );
@@ -1936,7 +1940,12 @@ ConcreteDPM2::performPlasticityReturn(GaussPoint *gp, const FloatMatrixF< 6, 6 >
 
     // Substeps of equal size dt (fraction of the increment). Start at the level needed
     // earlier in this step, so the path does not switch between global iterations.
+    // The level kept is limited to maxStickyLevel. Smaller substeps are used where needed, but grow
+    // back afterwards. A level above maxLevel counts as failure, which bounds the number of substeps.
+    const int maxStickyLevel = 10;
+    const int maxLevel = 30;
     int level = status->giveSubdivisionDepth();
+    status->setStartDepth(level);
     double dt = ldexp(1., -level);
     double tConv = 0.;
     if ( level > 0 ) {
@@ -1982,6 +1991,11 @@ ConcreteDPM2::performPlasticityReturn(GaussPoint *gp, const FloatMatrixF< 6, 6 >
             returnResult = RR_NotConverged;
             convergedStrain = tempStrain;
             tConv += dt;
+            if ( level > maxStickyLevel ) {
+                dt *= 2.;
+                level--;
+            }
+            dt = min(dt, 1. - tConv);
             if ( tConv >= 1. ) {
                 // last substep: finish as an elastic step below
                 subIncrementFlag = 0;
@@ -1994,6 +2008,7 @@ ConcreteDPM2::performPlasticityReturn(GaussPoint *gp, const FloatMatrixF< 6, 6 >
         } else {
             // Elastic (remaining) step: keep the current plastic strain
             returnResult = RR_Converged;
+            status->letDeltaLambdaBe(0.);
             status->letTempPlasticStrainBe(tempPlasticStrain * rateFactor);
             status->letTempKappaPBe(tempKappaP);
             break;
@@ -2001,7 +2016,7 @@ ConcreteDPM2::performPlasticityReturn(GaussPoint *gp, const FloatMatrixF< 6, 6 >
 
         if ( returnResult == RR_NotConverged ) {
             subincrementcounter++;
-            if ( subincrementcounter > 10 ) {
+            if ( subincrementcounter > 10 || level >= maxLevel ) {
                 OOFEM_LOG_INFO("Unstable element %d \n", gp->giveElement()->giveGlobalNumber() );
                 OOFEM_LOG_INFO("Old strain vector %g %g %g %g %g %g  \n", oldStrain.at(1), oldStrain.at(2), oldStrain.at(3), oldStrain.at(4), oldStrain.at(5), oldStrain.at(6) );
 
@@ -2039,7 +2054,7 @@ ConcreteDPM2::performPlasticityReturn(GaussPoint *gp, const FloatMatrixF< 6, 6 >
             tempStrain = convergedStrain + deltaStrain;
             dt *= 0.5;
             level++;
-            status->setSubdivisionDepth(max(status->giveSubdivisionDepth(), level) );
+            status->setSubdivisionDepth(max(status->giveSubdivisionDepth(), min(level, maxStickyLevel) ) );
         } else if ( returnResult == RR_Converged && subIncrementFlag == 0 ) {
             auto C = inv(D); // compliance
             elasticStrain = dot(C, effectiveStress);
@@ -2054,6 +2069,11 @@ ConcreteDPM2::performPlasticityReturn(GaussPoint *gp, const FloatMatrixF< 6, 6 >
 
             convergedStrain = tempStrain;
             tConv += dt;
+            if ( level > maxStickyLevel ) {
+                dt *= 2.;
+                level--;
+            }
+            dt = min(dt, 1. - tConv);
             if ( tConv >= 1. ) {
                 // last substep converged
                 subIncrementFlag = 0;
@@ -2406,7 +2426,12 @@ ConcreteDPM2::performPlasticityReturn1d(GaussPoint *gp, double unscaledStrain) c
 
     // Substeps of equal size dt (fraction of the increment). Start at the level needed
     // earlier in this step, so the path does not switch between global iterations.
+    // The level kept is limited to maxStickyLevel. Smaller substeps are used where needed, but grow
+    // back afterwards. A level above maxLevel counts as failure, which bounds the number of substeps.
+    const int maxStickyLevel = 10;
+    const int maxLevel = 30;
     int level = status->giveSubdivisionDepth();
+    status->setStartDepth(level);
     double dt = ldexp(1., -level);
     double tConv = 0.;
     if ( level > 0 ) {
@@ -2436,6 +2461,11 @@ ConcreteDPM2::performPlasticityReturn1d(GaussPoint *gp, double unscaledStrain) c
             returnResult = RR_NotConverged;
             convergedStrain = tempStrain;
             tConv += dt;
+            if ( level > maxStickyLevel ) {
+                dt *= 2.;
+                level--;
+            }
+            dt = min(dt, 1. - tConv);
             if ( tConv >= 1. ) {
                 // last substep: finish as an elastic step below
                 subIncrementFlag = 0;
@@ -2447,6 +2477,7 @@ ConcreteDPM2::performPlasticityReturn1d(GaussPoint *gp, double unscaledStrain) c
             continue;
         } else {
             returnResult = RR_Converged;
+            status->letDeltaLambdaBe(0.);
             FloatArrayF< 6 >plasticStrain;
             plasticStrain.at(1) = tempPlasticStrain * rateFactor;
             plasticStrain.at(2) = plasticStrain.at(3) = tempLateralPlasticStrain * rateFactor;
@@ -2457,7 +2488,7 @@ ConcreteDPM2::performPlasticityReturn1d(GaussPoint *gp, double unscaledStrain) c
 
         if ( returnResult == RR_NotConverged ) {
             subincrementcounter++;
-            if ( subincrementcounter > 10 ) {
+            if ( subincrementcounter > 10 || level >= maxLevel ) {
                 OOFEM_LOG_INFO("ConcreteDPM2::performPlasticityReturn1d: element %d deleted, plastic return did not converge.\n", gp->giveElement()->giveNumber() );
                 status->setTempDeletionFlag(1);
                 return 0.;
@@ -2471,7 +2502,7 @@ ConcreteDPM2::performPlasticityReturn1d(GaussPoint *gp, double unscaledStrain) c
             tempStrain = convergedStrain + deltaStrain;
             dt *= 0.5;
             level++;
-            status->setSubdivisionDepth(max(status->giveSubdivisionDepth(), level) );
+            status->setSubdivisionDepth(max(status->giveSubdivisionDepth(), min(level, maxStickyLevel) ) );
         } else if ( returnResult == RR_Converged && subIncrementFlag == 0 ) {
             double elasticStrainNew = effectiveStress / this->eM;
             tempPlasticStrain = strain - elasticStrainNew;
@@ -2494,6 +2525,11 @@ ConcreteDPM2::performPlasticityReturn1d(GaussPoint *gp, double unscaledStrain) c
 
             convergedStrain = tempStrain;
             tConv += dt;
+            if ( level > maxStickyLevel ) {
+                dt *= 2.;
+                level--;
+            }
+            dt = min(dt, 1. - tConv);
             if ( tConv >= 1. ) {
                 // last substep converged
                 subIncrementFlag = 0;
@@ -3494,7 +3530,11 @@ ConcreteDPM2::give3dMaterialStiffnessMatrix(MatResponseMode mode,
             if ( this->numTangent ) {
                 return this->compute3dNumericalTangent(gp, tStep);
             }
-            return this->compute3dTangentStiffness(gp, tStep);
+            // The return ended elastically if the plastic multiplier is zero.
+            if ( status->giveDeltaLambda() > 0. ) {
+                return this->compute3dTangentStiffness(gp, tStep);
+            }
+            return this->compute3dSecantStiffness(gp, tStep);
         } else {
             return this->compute3dSecantStiffness(gp, tStep);
         }
@@ -3596,16 +3636,23 @@ ConcreteDPM2::compute3dNumericalTangent(GaussPoint *gp, TimeStep *tStep) const
     }
     double dl = this->numTangentPert;
 
+    // All evaluations start at the subdivision depth of the residual evaluation, so that the last one
+    // restores its state.
+    const int startDepth = status->giveStartDepth();
+
     FloatMatrixF< 6, 6 >answer;
     for ( int j = 1; j <= 6; j++ ) {
         auto sp = strain; sp.at(j) += dl;
         auto sm = strain; sm.at(j) -= dl;
+        status->setSubdivisionDepth(startDepth);
         auto fp = this->giveRealStressVector_3d(sp, gp, tStep);
+        status->setSubdivisionDepth(startDepth);
         auto fm = this->giveRealStressVector_3d(sm, gp, tStep);
         for ( int i = 1; i <= 6; i++ ) {
             answer.at(i, j) = ( fp.at(i) - fm.at(i) ) / ( 2. * dl );
         }
     }
+    status->setSubdivisionDepth(startDepth);
     this->giveRealStressVector_3d(strain, gp, tStep); // restore temp state
 
     if ( this->symTangent ) {
@@ -3629,8 +3676,15 @@ ConcreteDPM2::compute1dNumericalTangent(GaussPoint *gp, TimeStep *tStep) const
     double strain = status->giveTempStrainVector().at(1);
     double dl = this->numTangentPert;
 
+    // All evaluations start at the subdivision depth of the residual evaluation, so that the last one
+    // restores its state.
+    const int startDepth = status->giveStartDepth();
+
+    status->setSubdivisionDepth(startDepth);
     auto fp = this->giveRealStressVector_1d(FloatArrayF< 1 >{ strain + dl }, gp, tStep);
+    status->setSubdivisionDepth(startDepth);
     auto fm = this->giveRealStressVector_1d(FloatArrayF< 1 >{ strain - dl }, gp, tStep);
+    status->setSubdivisionDepth(startDepth);
     this->giveRealStressVector_1d(FloatArrayF< 1 >{ strain }, gp, tStep); // restore
 
     return FloatMatrixF< 1, 1 >{ ( fp.at(1) - fm.at(1) ) / ( 2. * dl ) };
@@ -4701,6 +4755,11 @@ ConcreteDPM2::giveRealStressVector_PlaneStress(const FloatArrayF< 3 > &fullStrai
         // of the dedicated plane-stress algorithm below. Selectable from the
         // input file (oldps 1) for comparative studies.
         return StructuralMaterial::giveRealStressVector_PlaneStress(fullStrainVector, gp, tStep);
+    }
+
+    // The plane-stress return does not scale the strengths by the rate factor.
+    if ( this->strengthRateType > 0 ) {
+        OOFEM_ERROR("sratetype > 0 is not available for the plane-stress return; use oldps 1");
     }
 
     auto status = static_cast< ConcreteDPM2Status * >( this->giveStatus(gp) );

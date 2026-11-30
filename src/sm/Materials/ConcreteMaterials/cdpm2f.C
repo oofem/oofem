@@ -72,8 +72,6 @@ namespace oofem {
     //   *** CLASS CDPM2F ***
     //   ********************************
 
-#define IDM_ITERATION_LIMIT 1.e-8
-
     CDPM2F::CDPM2F(int n, Domain *d) :
         ConcreteDPM2(n, d), RandomMaterialExtensionInterface()
     {}
@@ -85,6 +83,14 @@ namespace oofem {
         ConcreteDPM2::initializeFrom(ir);
         RandomMaterialExtensionInterface::initializeFrom(ir);
 
+        if ( this->softeningType != 2 ) {
+            throw ValueInputException(ir, _IFT_ConcreteDPM2_softeningType, "cdpm2f requires exponential softening (stype 2)");
+        }
+
+        // The fibre bridging law does not include the rate factor.
+        if ( this->strengthRateType > 0 ) {
+            throw ValueInputException(ir, _IFT_ConcreteDPM2_strengthratetype, "rate dependence is not available for cdpm2f");
+        }
 
         //default not available
         IR_GIVE_FIELD(ir, lf, _IFT_CDPM2F_Lf);
@@ -104,6 +110,10 @@ namespace oofem {
         //Default 0.015
         this->beta = 0.015;
         IR_GIVE_OPTIONAL_FIELD(ir, beta, _IFT_CDPM2F_Beta);
+        // delta* = 2 df lambda / beta
+        if ( this->beta <= 0. ) {
+            throw ValueInputException(ir, _IFT_CDPM2F_Beta, "must be positive");
+        }
 
         this->f = 0.8;
         IR_GIVE_OPTIONAL_FIELD(ir, f, _IFT_CDPM2F_f);
@@ -113,6 +123,9 @@ namespace oofem {
 
         this->alpha = 1.;
         IR_GIVE_OPTIONAL_FIELD(ir, alpha, _IFT_CDPM2F_Alpha);
+        if ( this->alpha <= 0. || this->alpha > 1. ) {
+            throw ValueInputException(ir, _IFT_CDPM2F_Alpha, "must be in (0, 1]");
+        }
 
 
         this->xi = 10.;
@@ -190,13 +203,42 @@ namespace oofem {
 
         //The random field value is a factor on the mean alpha given in the input.
         //Random alpha is limited to [alphaMin, 1]. Since alphaMin depends weakly on alpha, the lower limit is found by fixed point iteration.
-        double randomAlpha = min(randomFactor * this->alpha, 1.);
+        //vf = 0 at alpha = exp(-1), which is below alphaMin. This is used as starting value for smaller (or negative) values.
+        double randomAlpha = max(min(randomFactor * this->alpha, 1.), exp(-1.) );
         FibreParameters fp = this->computeFibreParameters(randomAlpha);
         for ( int i = 0; i < 20 && fp.alpha < fp.alphaMin * ( 1. - 1.e-10 ); i++ ) {
             fp = this->computeFibreParameters(fp.alphaMin);
         }
 
         return fp;
+    }
+
+
+    double
+    CDPM2F::computeMaxElementSize(const FibreParameters &fp, double gammaCu) const
+    {
+        // pull-out shape r(delta) = (1 + beta delta/df)(1 - 2 delta/lf)^2 and its derivative
+        auto r = [this](double delta) {
+                     return ( 1. + this->beta * delta / this->df ) * pow(1. - 2. * delta / this->lf, 2.);
+                 };
+        auto dr = [this](double delta) {
+                      double u = 1. - 2. * delta / this->lf;
+                      return this->beta / this->df * u * u - 4. / this->lf * ( 1. + this->beta * delta / this->df ) * u;
+                  };
+
+        // |r'| is largest at the inflection point lf(2c-1)/(6c) if it lies in the softening branch, else at deltaCu
+        double deltaCrit = fp.deltaCu;
+        if ( this->c > 0.5 ) {
+            deltaCrit = max(deltaCrit, this->lf * ( 2. * this->c - 1. ) / ( 6. * this->c ) );
+        }
+
+        double slope = fabs(dr(deltaCrit) );
+        if ( fp.deltaCu >= this->deltaUl || slope <= 0. ) {
+            // no pull-out branch left, so no snapback limit
+            return std::numeric_limits< double >::max();
+        }
+
+        return this->sm / gammaCu * ( 1. + r(fp.deltaCu) / ( fp.deltaCu * slope ) );
     }
 
 
@@ -224,7 +266,7 @@ namespace oofem {
 
 
         if ( delta >= 0 && delta <= fp.deltaStar ) {
-            fibreStress = ( 2. / fp.k * ( ( 1. - acosh(1. + fp.lambda * delta / fp.deltaStar) / fp.k ) * sqrt(pow( ( 1. + fp.lambda * delta / fp.deltaStar ), 2.) - 1.) + ( fp.lambda * delta ) / ( fp.k * fp.deltaStar ) ) + this->ap * delta / fp.deltaStar ) * fp.s0;
+            fibreStress = ( 2. / fp.k * ( ( 1. - acosh(1. + fp.lambda * delta / fp.deltaStar) / fp.k ) * sqrt(pow( ( 1. + fp.lambda * delta / fp.deltaStar ), 2.) - 1.) + ( fp.lambda * delta ) / ( fp.k * fp.deltaStar ) ) ) * fp.s0;
         } else if ( delta > fp.deltaStar && delta <= this->deltaUl ) {
             fibreStress = ( 1. + beta * delta / df ) * ( pow( ( 1. - 2. * delta / lf ), 2.) ) * fp.s0;
 
@@ -246,12 +288,8 @@ namespace oofem {
         double matrixStress = 0.;
         double ftTemp = this->ft * ( 1. - this->yieldTolDamage );
 
-        if ( this->softeningType == 2 ) {
-            //Chao, should this be vf or vf0 here?
-            matrixStress = ( 1 - fp.vf ) * ftTemp * exp(-delta / this->wf);
-        } else {
-            OOFEM_ERROR("concrete softening must be exponential (stype = 2)");
-        }
+        //Chao, should this be vf or vf0 here?
+        matrixStress = ( 1 - fp.vf ) * ftTemp * exp(-delta / this->wf);
 
         return matrixStress;
     }
@@ -354,9 +392,14 @@ namespace oofem {
         double ftTemp = this->ft * ( 1. - yieldTolDamage );
         double gammaCu = ( 1. - fp.alpha ) * ftTemp / this->eM * this->sm / ( fp.deltaCu * ( 1. - fp.alphaMin ) ) + ( ( fp.alpha - fp.alphaMin ) / ( 1. - fp.alphaMin ) );
 
-        //Check first if element length is small enough. This needs to be done here because le is caluclated from the principal directions at the onset of cracking.
-        if ( le > ( 7. * c - 2. ) * this->sm / ( gammaCu * ( 3. * c - 6. ) ) ) {
-            OOFEM_WARNING("element size should be less than %e. Your element size is le = %e\n Local snapback could occur.\n", ( 7. * c - 2. ) * this->sm / ( gammaCu * ( 3. * c - 6. ) ), le);
+        // Check the element size once per point, when damage starts; le is fixed at the onset of cracking.
+        auto status = static_cast< CDPM2FStatus * >( this->giveStatus(gp) );
+        if ( equivStrain > e0 * ( 1. - yieldTolDamage ) && !status->giveElementSizeChecked() ) {
+            status->setElementSizeChecked();
+            double leMax = this->computeMaxElementSize(fp, gammaCu);
+            if ( le > leMax ) {
+                OOFEM_WARNING("element size should be less than %e. Your element size is le = %e\n Local snapback could occur.\n", leMax, le);
+            }
         }
 
 

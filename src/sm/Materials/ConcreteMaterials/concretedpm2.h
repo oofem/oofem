@@ -160,6 +160,9 @@ protected:
      */
     int subdivisionDepth = 0;
 
+    /// Subdivision depth at the start of the last plastic return (3D and 1D).
+    int startDepth = 0;
+
     double alpha = 0.;
     double tempAlpha = 0.;
 
@@ -304,6 +307,9 @@ public:
     /// Subdivision depth carried across global iterations within a time step.
     int giveSubdivisionDepth() const { return this->subdivisionDepth; }
     void setSubdivisionDepth(int d) { this->subdivisionDepth = d; }
+
+    int giveStartDepth() const { return this->startDepth; }
+    void setStartDepth(int d) { this->startDepth = d; }
 
     /**
      * Get the hardening variable of the damage model from the
@@ -1361,7 +1367,7 @@ public:
     double computeDDKappaDDeltaLambdaDInv1d(double sigma, double tempKappa) const;
 
     /// Compute the 1D damage parameters (tension, compression).
-    FloatArrayF< 2 >computeDamage1d(double strain, double deltaTime, GaussPoint *gp, TimeStep *tStep, double alpha, double effectiveStress) const;
+    FloatArrayF< 2 >computeDamage1d(double strain, GaussPoint *gp, double alpha, double effectiveStress) const;
 
     /// Check for un- and reloading in the 1D damage part.
     int checkForUnAndReloading1d(double &tempEquivStrain, double &minEquivStrain, GaussPoint *gp) const;

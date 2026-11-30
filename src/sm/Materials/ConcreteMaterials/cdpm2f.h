@@ -65,6 +65,10 @@ namespace oofem {
  */
 class CDPM2FStatus : public ConcreteDPM2Status, public RandomMaterialStatusExtensionInterface
 {
+protected:
+    /// Set once the element size has been checked against the snapback limit.
+    bool elementSizeChecked = false;
+
 public:
     /// Constructor
     CDPM2FStatus(GaussPoint *gp);
@@ -72,6 +76,9 @@ public:
     const char *giveClassName() const override { return "CDPM2FStatus"; }
 
     Interface *giveInterface(InterfaceType it) override;
+
+    bool giveElementSizeChecked() const { return elementSizeChecked; }
+    void setElementSizeChecked() { elementSizeChecked = true; }
 };
 
 
@@ -130,7 +137,6 @@ protected:
     double alpha = 0.;
     /// fibre parameters for the input value of alpha (used if alpha is not random)
     FibreParameters inputParameters;
-    double ap = 0.;
     ///parameter affecting the hardening response.
     double xi = 0.;
     double deltaUl = 0.;
@@ -147,6 +153,13 @@ public:
 
     /// Computes the fibre parameters for a given dispersion factor alpha.
     FibreParameters computeFibreParameters(double alpha) const;
+
+    /**
+     * Largest element size without local snapback, from d(eps_cr)/d(delta) >= 0 over the pull-out branch.
+     * @param fp Fibre parameters.
+     * @param gammaCu Crack strain factor at the start of softening.
+     */
+    double computeMaxElementSize(const FibreParameters &fp, double gammaCu) const;
 
     /// Returns the fibre parameters of the integration point. A random alpha (field value times input alpha) is limited to [alphaMin, 1].
     FibreParameters giveFibreParameters(GaussPoint *gp) const;
