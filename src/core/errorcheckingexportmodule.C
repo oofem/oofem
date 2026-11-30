@@ -875,6 +875,9 @@ ErrorCheckingExportModule :: doOutput(TimeStep *tStep, bool forcedOutput)
         Domain *domain = emodel->giveDomain(1);
 
         OOFEM_LOG_INFO("Checking rules...\n");
+        if ( this->firstCheckedStep < 0 ) {
+            this->firstCheckedStep = tStep->giveNumber();
+        }
         for ( auto &rule: this->errorCheckingRules ) {
             this->allPassed &= rule->check(domain, tStep);
         }
@@ -925,9 +928,15 @@ void ErrorCheckingExportModule::terminate()
 
     // Rules whose step was never reached would otherwise pass silently,
     // e.g. when the analysis ends before the requested step.
+    // This does not apply to steps before a restart and to an analysis stopped on purpose.
+    // After a restart from the last step, no step is solved.
+    const bool restartedAtEnd = this->firstCheckedStep < 0 && this->emodel->giveCurrentStep();
     int nNotEvaluated = 0;
     for ( auto &rule: this->errorCheckingRules ) {
-        if ( !rule->wasEvaluated() ) {
+        if ( this->emodel->isStoppedEarly() || restartedAtEnd ) {
+            break;
+        }
+        if ( !rule->wasEvaluated() && rule->giveTimeStepNumber() >= this->firstCheckedStep ) {
             OOFEM_LOG_ERROR("%s for tStep %d was never evaluated\n", rule->giveClassName(), rule->giveTimeStepNumber() );
             nNotEvaluated++;
         }

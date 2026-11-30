@@ -137,14 +137,18 @@ TimeStepController :: instanciateMetaSteps(DataReader &dr)
 
 
 int
-TimeStepController :: giveMetaStepNumber (double time) {
+TimeStepController :: giveMetaStepNumber (double time, double tolerance) {
   for (int i=1; i<=this->numberOfMetaSteps; i++ ) {
-    if (time <= this->giveMetaStep(i)->giveFinalTime()) {
+    if (time < this->giveMetaStep(i)->giveFinalTime() - tolerance) {
       return i;
     }
   }
+  if (time <= this->giveFinalTime() + tolerance) {
+    return this->numberOfMetaSteps + 1;
+  }
   OOFEM_ERROR("time beyond the final simulation time");
 }
+
 
 
   

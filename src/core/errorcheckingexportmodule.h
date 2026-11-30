@@ -220,6 +220,8 @@ protected:
     std :: string filename;
     std :: vector< std :: unique_ptr< ErrorCheckingRule > > errorCheckingRules;
     bool allPassed = true;
+    /// Number of the first step checked in this run (-1 if none)
+    int firstCheckedStep = -1;
     bool writeChecks = false;
     IntArray writeIST;
     bool extractorMode = false;

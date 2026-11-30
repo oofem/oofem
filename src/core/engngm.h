@@ -70,6 +70,7 @@
  #include "parallel.h"
 #endif
 
+#include <functional>
 #include <string>
 #include <memory>
 
@@ -462,6 +463,8 @@ public:
      * Performs analysis termination after finishing analysis.
      */
     void terminateAnalysis();
+    /// Returns true if the analysis was stopped on purpose before its final step.
+    bool isStoppedEarly() const { return stoppedEarly; }
 
     // solving
     /**
@@ -1108,6 +1111,24 @@ public:
      * Currently, it calls Domain::postInitialize for all problem domains.
      */
     virtual void postInitialize();
+
+protected:
+    /// True if the analysis was stopped on purpose before its final step.
+    bool stoppedEarly = false;
+
+    /**
+     * Sets the final times of the meta steps to the times of their last steps, accumulated in the
+     * same order as the steps are created. A final time given in the input is kept, and the next meta
+     * step continues from the step at which the meta step ends. Without nsteps, the final time set
+     * by the meta step is kept.
+     * @param initialTime Time at the start of the analysis.
+     * @param firstStepAtInitialTime True if the first step is at the initial time, false if it is one increment later.
+     * @param timeIncrement Time increment of a step, given the meta step and the step number.
+     */
+    void setMetaStepFinalTimes(double initialTime, bool firstStepAtInitialTime,
+                               const std::function< double(MetaStep &, int) > &timeIncrement);
+
+public:
     /**
      * Prints output of receiver to output domain stream, for given time step.
      * Corresponding function for element gauss points is invoked

@@ -168,6 +168,7 @@ AdaptiveNonLinearStatic :: solveYourselfAt(TimeStep *tStep)
                 // save previous step (because update not called)
             }
 
+            this->stoppedEarly = true;
             this->terminateAnalysis();
             throw OOFEM_Terminate();
         } else {

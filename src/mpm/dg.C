@@ -519,6 +519,11 @@ DGProblem :: postInitialize()
 {
     // set meta step bounds and final times
     this->timeStepController->postInitialize();
+    // Step 1 is at initT + giveDeltaT(1), see giveNextStep.
+    this->setMetaStepFinalTimes(this->initT, false, [this](MetaStep &, int n) {
+        const int nTimes = this->prescribedTimes.giveSize();
+        return ( nTimes > 0 && n > nTimes ) ? 0. : this->giveDeltaT(n);
+    });
 
     // initialize boundary entities
     if ( preprocessFEM2DG ) {

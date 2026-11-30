@@ -205,20 +205,16 @@ NonStationaryTransportProblem :: postInitialize()
 {
     StationaryTransportProblem :: postInitialize();
 
-    // The first step is placed at initT and step n adds giveDeltaT(n), see giveNextStep.
-    // The meta steps get the same final time, accumulated in the same order, so the
-    // time-controlled solution loop ends after nsteps also for deltatfunction and prescribedtimes.
-    double time = this->initT;
-    int firstStep = this->giveNumberOfFirstStep(true);
-    for ( int i = 1; i <= this->giveNumberOfMetaSteps(); i++ ) {
-        MetaStep *mStep = this->giveMetaStep(i);
-        for ( int n = std::max(firstStep + 1, mStep->giveFirstStepNumber()); n <= mStep->giveLastStepNumber(); n++ ) {
-            time += this->giveDeltaT(n);
-        }
-        if ( !mStep->isFinalTimeGiven() ) {
-            mStep->setFinalTime(time);
-        }
+    // Without nsteps, there is one step for each prescribed time.
+    if ( this->discreteTimes.giveSize() > 0 && this->giveNumberOfMetaSteps() == 1 && this->giveMetaStep(1)->giveNumberOfSteps() == 0 ) {
+        this->giveMetaStep(1)->setNumberOfSteps( this->discreteTimes.giveSize() );
     }
+
+    // The first step is at initT and step n adds giveDeltaT(n), see giveNextStep.
+    this->setMetaStepFinalTimes(this->initT, true, [this](MetaStep &, int n) {
+        const int nTimes = this->discreteTimes.giveSize();
+        return ( nTimes > 0 && n > nTimes ) ? 0. : this->giveDeltaT(n);
+    });
 }
 
 

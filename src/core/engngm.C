@@ -589,7 +589,7 @@ EngngModel :: solveYourself()
 
     TimeStep *timeStep = this->giveCurrentStep();
     if ( timeStep ) {
-      smstep = timeStepController->giveMetaStepNumber(timeStep->giveTargetTime());
+      smstep = timeStepController->giveMetaStepNumber(timeStep->giveTargetTime(), 1.e-6 * fabs(timeStep->giveTimeIncrement()) );
     }
     
     
@@ -609,6 +609,8 @@ EngngModel :: solveYourself()
         timeStepController->setCurrentMetaStepNumber( imstep - 1 );
         timeStepController->initMetaStepAttributes( activeMStep );
         double msFinalTime = activeMStep->giveFinalTime() - this->giveInitialTime();
+        // tolerance for the rounding of the accumulated time
+        double timeTol = 0.;
         //
 
         do {
@@ -619,6 +621,7 @@ EngngModel :: solveYourself()
             this->giveNextStep();
             //hack for nlinear static - should be deleted when the time step controller is fully integrated
             this->giveCurrentStep()->setMetaStepNumber(imstep);
+            timeTol = 1.e-6 * fabs(this->giveCurrentStep()->giveTimeIncrement());
 
             // renumber equations if necessary. Ensure to call forceEquationNumbering() for staggered problems
             if ( this->requiresEquationRenumbering( this->giveCurrentStep() ) ) {
@@ -683,7 +686,7 @@ EngngModel :: solveYourself()
             }
     #endif
             
-        }  while ( this->giveCurrentStep()->giveTargetTime() < msFinalTime );
+        }  while ( this->giveCurrentStep()->giveTargetTime() < msFinalTime - timeTol );
     }
 }
 
@@ -2099,6 +2102,47 @@ EngngModel :: postInitialize()
 
     for ( auto &domain: domainList ) {
         domain->postInitialize();
+    }
+}
+
+void
+EngngModel :: setMetaStepFinalTimes(double initialTime, bool firstStepAtInitialTime,
+                                    const std::function< double(MetaStep &, int) > &timeIncrement)
+{
+    double time = initialTime;
+    const int firstStep = this->giveNumberOfFirstStep(true);
+    int n = firstStep;
+    for ( int i = 1; i <= this->giveNumberOfMetaSteps(); i++ ) {
+        MetaStep *mStep = this->giveMetaStep(i);
+
+        // Advances time to step n and returns the increment
+        auto advance = [&]() {
+            double dt = ( n == firstStep && firstStepAtInitialTime ) ? 0. : timeIncrement(* mStep, n);
+            time += dt;
+            n++;
+            return dt;
+        };
+
+        if ( mStep->isFinalTimeGiven() ) {
+            if ( i == this->giveNumberOfMetaSteps() ) {
+                break;
+            }
+            // Same loop as in solveYourself: at least one step, until the final time is reached
+            const double finalTime = mStep->giveFinalTime();
+            bool first;
+            double dt;
+            do {
+                first = ( n == firstStep );
+                dt = advance();
+            } while ( ( dt > 0. || first ) && time < finalTime - 1.e-6 * dt );
+        } else if ( mStep->giveNumberOfSteps() > 0 ) {
+            for ( int k = 0; k < mStep->giveNumberOfSteps(); k++ ) {
+                advance();
+            }
+            mStep->setFinalTime(time);
+        } else {
+            time = mStep->giveFinalTime();
+        }
     }
 }
 
