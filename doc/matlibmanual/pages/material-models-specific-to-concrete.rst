@@ -1580,7 +1580,7 @@ where
    x_s(\bar\rho,\bar\sigma_V) =
    1+(A_s-1)\frac{\sqrt{6}\langle-\bar\sigma_V\rangle}{\bar\rho}
 
-is a ductility measure. For positive hydrostatic stress :math:`\bar\sigma_V`, we have :math:`\langle-\bar\sigma_V\rangle=0` and :math:`x_s=1`. Under compression, :math:`x_s` increases (provided that parameter :math:`A_s` is greater than 1), which slows down the evolution of variables :math:`\kappa_{dt1}` and :math:`\kappa_{dt2}` and consequently of damage. For uniaxial compression, we have :math:`\bar\sigma_V/\bar\rho=-1/\sqrt{6}` and formula :eq:`eq:xs2` gives :math:`x_s=A_s`.
+is a ductility measure. For positive hydrostatic stress :math:`\bar\sigma_V`, we have :math:`\langle-\bar\sigma_V\rangle=0` and :math:`x_s=1`. Under compression, :math:`x_s` increases (provided that parameter :math:`A_s` is greater than 1), which slows down the evolution of variables :math:`\kappa_{dt1}` and :math:`\kappa_{dt2}` and consequently of damage. For uniaxial compression, we have :math:`\bar\sigma_V/\bar\rho=-1/\sqrt{6}` and formula :eq:`eq:xs2` gives :math:`x_s=A_s`. The implementation evaluates :math:`x_s=1+(A_s-1)R_{\rm s}^{B_s}`, where :math:`R_{\rm s}=\sqrt{6}\langle-\bar\sigma_V\rangle/\bar\rho` and the exponent :math:`B_s` is set by the optional input parameter :em:`bsoft`. Its default value 1 reproduces :eq:`eq:xs2` and eq.~(56) of [GraXenNys13]_; other values are an extension not present in the paper.
 
 The specific form of the dependence of damage variable :math:`\omega_t` on :math:`\kappa_{dt}`, :math:`\kappa_{dt1}`, and :math:`\kappa_{dt2}` is dictated by the desired shape of the softening part of the uniaxial tensile stress-strain diagram. For instance, bilinear softening is obtained with
 
