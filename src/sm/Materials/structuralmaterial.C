@@ -1640,6 +1640,13 @@ StructuralMaterial::computeStressNorm(const FloatArrayF< 6 > &s)
 }
 
 double
+StructuralMaterial::computeStrainNorm(const FloatArrayF< 6 > &e)
+{
+    return sqrt(e [ 0 ] * e [ 0 ] + e [ 1 ] * e [ 1 ] + e [ 2 ] * e [ 2 ] +
+                0.5 * ( e [ 3 ] * e [ 3 ] + e [ 4 ] * e [ 4 ] + e [ 5 ] * e [ 5 ] ) );
+}
+
+double
 StructuralMaterial::computeFirstInvariant(const FloatArrayF< 6 > &s)
 {
     return s [ 0 ] + s [ 1 ] + s [ 2 ];

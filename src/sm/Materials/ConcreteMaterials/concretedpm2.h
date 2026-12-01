@@ -82,6 +82,8 @@
 #define _IFT_ConcreteDPM2_pssubcontrol "pssubcontrol"
 #define _IFT_ConcreteDPM2_psstats "psstats"
 #define _IFT_ConcreteDPM2_pstangentlevel "pstangentlevel"
+#define _IFT_ConcreteDPM2_psstiff "psstiff"
+#define _IFT_ConcreteDPM2_psstiffmaxit "psstiffmaxit"
 //@}
 
 namespace oofem {
@@ -136,9 +138,16 @@ protected:
 
     double le = 0.;
 
-    /// Element deletion flags: the element is marked for deletion when the plastic return fails.
+    /**
+     * Element deletion flags: the element is marked for deletion when the
+     * plastic return fails. The two form a temp/committed pair, so both start
+     * from the undeleted state. The temp flag used to start from 1, which was
+     * harmless only as long as nothing consulted it before the first stress
+     * evaluation; the stiffness of a deleted point now depends on it, and a
+     * point must not be born deleted.
+     */
     int deletionFlag = 0;
-    int tempDeletionFlag = 1;
+    int tempDeletionFlag = 0;
 
     /**
      * Strain-subdivision depth of the stress return at this point (plane stress, 3d and 1d).
@@ -163,6 +172,17 @@ protected:
 
     /// Subdivision depth at the start of the last plastic return (3D and 1D).
     int startDepth = 0;
+
+    /**
+     * Number of tangent requests already served in the current time step, and
+     * the step they belong to. With a tangent updated at every iteration the
+     * count is the iteration number, which lets psstiff 0 notice that the
+     * global iteration is not progressing and stop offering the consistent
+     * tangent for the rest of the step. Like subdivisionDepth, deliberately
+     * not a temp/committed pair.
+     */
+    int tangentRequestStep = -1;
+    int tangentRequestCount = 0;
 
     /**
      * Algorithmic (consistent) tangent of the dedicated plane-stress plastic
@@ -327,6 +347,20 @@ public:
 
     /// Subdivision depth carried across global iterations within a time step.
     int giveSubdivisionDepth() const { return this->subdivisionDepth; }
+
+    /**
+     * Registers a tangent request belonging to step @p stepNumber and returns
+     * how many have been served in that step so far, counting this one. The
+     * counter restarts whenever the step changes.
+     */
+    int noteTangentRequest(int stepNumber)
+    {
+        if ( stepNumber != this->tangentRequestStep ) {
+            this->tangentRequestStep = stepNumber;
+            this->tangentRequestCount = 0;
+        }
+        return ++this->tangentRequestCount;
+    }
     void setSubdivisionDepth(int d) { this->subdivisionDepth = d; }
 
     int giveStartDepth() const { return this->startDepth; }
@@ -519,6 +553,41 @@ public:
      */
     double giveTempAlpha() const
     { return tempAlpha; }
+
+    /**
+     * @name End-of-step values of the damage history variables.
+     * Needed by the derivatives of the damage variables that enter the fully
+     * consistent plane-stress tangent; the committed counterparts above give
+     * the values at the beginning of the step.
+     */
+    //@{
+    double giveTempEquivStrain() const
+    { return tempEquivStrain; }
+
+    double giveTempEquivStrainTension() const
+    { return tempEquivStrainTension; }
+
+    double giveTempEquivStrainCompression() const
+    { return tempEquivStrainCompression; }
+
+    double giveTempKappaDTension() const
+    { return tempKappaDTension; }
+
+    double giveTempKappaDTensionOne() const
+    { return tempKappaDTensionOne; }
+
+    double giveTempKappaDTensionTwo() const
+    { return tempKappaDTensionTwo; }
+
+    double giveTempKappaDCompression() const
+    { return tempKappaDCompression; }
+
+    double giveTempKappaDCompressionOne() const
+    { return tempKappaDCompressionOne; }
+
+    double giveTempKappaDCompressionTwo() const
+    { return tempKappaDCompressionTwo; }
+    //@}
 
 
 
@@ -796,7 +865,7 @@ protected:
     int damageFlag = 0;
 
     /// If true, the consistent tangent is symmetrised (0.5*(D+D^T)) so it works with symmetric solvers.
-    bool symTangent = true;
+    bool symTangent = false;
 
     /// If true, the tangent is computed numerically (central difference of the full plastic+damage response).
     bool numTangent = false;
@@ -899,6 +968,45 @@ protected:
      */
     int psTangentLevel = 10;
 
+    /**
+     * Which matrix a plane-stress TangentStiffness request returns. This
+     * selects *what* is delivered, and is deliberately independent of *when*
+     * the caller asks for it: the update frequency is governed by the
+     * engineering model (stiffmode) and the solver (manrmsteps), never here.
+     *
+     * 0 (default): the fully consistent tangent of the nominal stress,
+     *    including the damage growth term d omega / d eps. Not implemented
+     *    yet, and rejected when the input is read.
+     * 1: the algorithmic tangent of the plastic return alone, i.e. the
+     *    elastoplastic matrix with no influence of damage. This is the
+     *    behaviour released before this option existed.
+     * 2: the tangent of the nominal stress with the damage frozen, so that
+     *    plastic yielding and the tension/compression split are differentiated
+     *    but d omega / d eps is dropped. The one omitted term makes this a
+     *    diagnostic for the damage contribution, and a stepping stone to 0.
+     *
+     * There is deliberately no "elastic" option: an analysis that wants the
+     * elastic matrix asks for it through stiffmode 2, and the damaged secant
+     * through stiffmode 1.
+     */
+    int psStiffFlag = 0;
+
+    /**
+     * Number of tangent requests within one time step after which psstiff 0
+     * stops offering the consistent tangent and falls back to the
+     * frozen-damage one, which is continuous and positive definite.
+     *
+     * Zero, the default, switches the fallback off. The intended remedy for a
+     * step that will not converge is the step-length reduction of the solver:
+     * with a small enough minsteplength the arc-length control shortens the
+     * step and the non-smooth state is usually passed. The fallback is meant
+     * only for the case in which the shortest admissible step still does not
+     * converge, and has to be given as a number of iterations because the
+     * material cannot see the step length.
+     */
+    int psStiffMaxIter = 0;
+
+
     double e0 = 0.;
 
     /// Parameter of the ductilityMeasure of the plasticity model.
@@ -994,6 +1102,8 @@ public:
     ConcreteDPM2(int n, Domain *d);
 
     void initializeFrom(const std::shared_ptr<InputRecord> &ir) override;
+
+    int checkConsistency() override;
 
     const char *giveClassName() const override { return "ConcreteDPM2"; }
     const char *giveInputRecordName() const override { return _IFT_ConcreteDPM2_Name; }
@@ -1319,10 +1429,20 @@ public:
     /// Compute damage parameter in compression.
     virtual double computeDamageParamCompression(double equivStrain, double kappaOne, double kappaTwo, double omegaOld, double rateFactor) const;
 
-    /// Compute equivalent strain value for tension.
+    /**
+     * Compute equivalent strain value for tension.
+     *
+     * The norm is that of the second-order tensor (StructuralMaterial::computeStrainNorm),
+     * in which the squares of the engineering shear components enter with the
+     * factor 1/2. A plain Euclidean norm of the engineering vector would depend
+     * on the orientation of the principal axes of the plastic strain increment
+     * relative to the global axes, by a factor of up to sqrt(2), which would
+     * make the damage evolution frame dependent. The two coincide whenever the
+     * plastic shear components vanish, which includes uniaxial stress.
+     */
     double computeDeltaPlasticStrainNormTension(double tempKappaD, double kappaD, GaussPoint *gp) const;
 
-    /// Compute equivalent strain value for compression.
+    /// Compute equivalent strain value for compression; see the tensile counterpart for the norm used.
     double computeDeltaPlasticStrainNormCompression(double tempAlpha, double tempKappaD, double kappaD, GaussPoint *gp, const double rho) const;
 
     /// Compute the base equivalent strain value.
@@ -1444,7 +1564,15 @@ public:
     /// Set the characteristic length for the 1D case.
     void initDamaged1d(double kappaD, GaussPoint *gp) const;
 
-    bool isCharacteristicMtrxSymmetric(MatResponseMode rMode) const override { return false; }
+    /**
+     * Whether the stiffness returned for @p rMode may be assumed symmetric.
+     *
+     * Erring towards false is safe, costing only the unsymmetric assembly
+     * path. Promising symmetry wrongly is not: the elements then accumulate
+     * one triangle of the element matrix and mirror it, which discards the
+     * off-symmetric part rather than symmetrising it.
+     */
+    bool isCharacteristicMtrxSymmetric(MatResponseMode rMode) const override;
 
     int giveIPValue(FloatArray &answer, GaussPoint *gp, InternalStateType type, TimeStep *tStep) override;
 
@@ -1583,11 +1711,176 @@ public:
     /// Transforms in-plane principal stresses back to the Cartesian plane-stress components, using the directions given by c = cos(phi), sn = sin(phi).
     FloatArrayF< 3 >transformPrincipalToGlobal_PlaneStress(double s1, double s2, double c, double sn) const;
 
+    /**
+     * The dual pair of bases on which the plane-stress linearization is built,
+     * for a principal direction given by c = cos(phi), sn = sin(phi). The
+     * columns of A and the vector aPhi generate the Cartesian stress from the
+     * principal values and from a rotation of the principal axes; the rows of
+     * B and the vector m are their duals, so that B*A = I2, B*aPhi = 0,
+     * m.A = 0, m.aPhi = 1 and A*B + aPhi (x) m = I3.
+     */
+    struct PlaneStressBasis {
+        FloatMatrixF< 2, 3 >B;   ///< d(principal stresses) / d(stress vector)
+        FloatMatrixF< 3, 2 >A;   ///< Cartesian stress generated by unit principal stresses
+        FloatArrayF< 3 >mVec;    ///< (s1 - s2) * d phi / d(stress vector)
+        FloatArrayF< 3 >aPhi;    ///< Cartesian stress generated by a unit rotation
+    };
+
+    /// Assembles the dual bases of PlaneStressBasis for c = cos(phi), sn = sin(phi).
+    static PlaneStressBasis computePlaneStressBasis(double c, double sn);
+
+    /**
+     * Nominal plane-stress stress obtained from the effective stress for the
+     * given damage variables, i.e. the damage reduction alone, with no damage
+     * evolution. This is the plane-stress specialization of the damflag switch
+     * applied to the full stress vector elsewhere, and it exists mainly so
+     * that computeDNominalDEffective_PlaneStress can be checked against it by
+     * finite differences. Implemented for damflag 0, 1 and 3.
+     */
+    FloatArrayF< 3 >computeNominalStress_PlaneStress(const FloatArrayF< 3 > &effStress,
+                                                     double omegaTension, double omegaCompression) const;
+
+    /**
+     * Derivative of the nominal plane-stress stress with respect to the
+     * effective stress at frozen damage, i.e. the matrix P_omega of the
+     * hand-off note ("Algorithmic stiffness matrix for plane stress with
+     * damage"). It is the exact derivative of
+     * computeNominalStress_PlaneStress with respect to its first argument.
+     * Implemented for damflag 0, 1 and 3; damflag 2 would additionally need
+     * the derivative of alpha_c with respect to the principal stresses.
+     */
+    FloatMatrixF< 3, 3 >computeDNominalDEffective_PlaneStress(const FloatArrayF< 3 > &effStress,
+                                                              double omegaTension, double omegaCompression) const;
+
+    /**
+     * @name Auxiliary derivatives of the damage part with respect to
+     * z = (sigmaBar_1, sigmaBar_2, kappa_p, deltaLambda), the unknowns of the
+     * plane-stress return. They are the building blocks of the derivatives of
+     * the damage variables, which in turn give the damage growth terms of the
+     * fully consistent tangent (psstiff 0). See the hand-off note,
+     * "Algorithmic stiffness matrix for plane stress with damage".
+     *
+     * All of them are evaluated at the end of the step, and all are free of
+     * GaussPoint so that they can be checked by finite differences.
+     */
+    //@{
+    /// Elliptic function r of the deviatoric section, as used by the yield surface.
+    double computeRFunction(double theta) const;
+    /// Derivative of computeRFunction with respect to the Lode angle.
+    double computeDRFunctionDTheta(double theta) const;
+
+    /// Derivative of the equivalent strain. Only the stress components are nonzero.
+    FloatArrayF< 4 >computeDEquivStrainDZ_PlaneStress(const PlaneStressInvariants &inv) const;
+
+    /// Derivative of alpha_c, the measure of how compressive the stress state is.
+    FloatArrayF< 4 >computeDAlphaCDZ_PlaneStress(double s1, double s2) const;
+
+    /// Derivative of the ductility measure x_s of the damage part.
+    FloatArrayF< 4 >computeDDuctilityDamageDZ_PlaneStress(const PlaneStressInvariants &inv) const;
+
+    /// Factor beta_c of the compressive history variable, and its derivative.
+    double computeBetaC_PlaneStress(const PlaneStressInvariants &inv, double kappa) const;
+    FloatArrayF< 4 >computeDBetaCDZ_PlaneStress(const PlaneStressInvariants &inv, double kappa) const;
+
+    /// Norm Gamma of the gradient of the plastic potential, and its derivative.
+    double computeGamma_PlaneStress(const PlaneStressInvariants &inv, double kappa) const;
+    FloatArrayF< 4 >computeDGammaDZ_PlaneStress(const PlaneStressInvariants &inv, double kappa) const;
+
+    /**
+     * Factor psi: the fraction of the plastic strain increment that falls past
+     * the damage threshold e0, as used by computeDeltaPlasticStrainNorm*. It is
+     * 0 below the threshold, 1 once the threshold was already exceeded at the
+     * beginning of the step, and a proportional part in the step that crosses
+     * it. @p tempKappaD and @p kappaD are the end and the beginning values of
+     * the corresponding damage history variable.
+     */
+    double computePsiDamage(double tempKappaD, double kappaD) const;
+    /// Derivative of computePsiDamage; @p dKappaD is d tempKappaD / d z.
+    FloatArrayF< 4 >computeDPsiDamageDZ(double tempKappaD, double kappaD, const FloatArrayF< 4 > &dKappaD) const;
+
+    /**
+     * Slope d sigma_t / d w of the tensile softening curve at the current crack
+     * opening w = le (kappaOne + omega kappaTwo), for the softening law chosen
+     * by stype. Always negative.
+     */
+    double computeSofteningSlopeTension(double kappaD, double kappaOne, double kappaTwo,
+                                        double le, double omega, double rateFactor) const;
+
+    /**
+     * Derivative of the tensile damage variable with respect to z, obtained by
+     * differentiating the implicit definition of omega_t. The arguments are the
+     * end-of-step history variables and their derivatives. Returns zero if the
+     * damage did not grow, in which case omega_t is held and its derivative
+     * vanishes.
+     */
+    FloatArrayF< 4 >computeDOmegaTensionDZ(double kappaD, double kappaOne, double kappaTwo,
+                                           double le, double omega, double rateFactor,
+                                           const FloatArrayF< 4 > &dKappaD,
+                                           const FloatArrayF< 4 > &dKappaOne,
+                                           const FloatArrayF< 4 > &dKappaTwo) const;
+
+    /// Companion of computeDOmegaTensionDZ for the compressive damage variable, whose law has no element size.
+    FloatArrayF< 4 >computeDOmegaCompressionDZ(double kappaD, double kappaOne, double kappaTwo,
+                                               double omega, double rateFactor,
+                                               const FloatArrayF< 4 > &dKappaD,
+                                               const FloatArrayF< 4 > &dKappaOne,
+                                               const FloatArrayF< 4 > &dKappaTwo) const;
+    //@}
+
     /// Elastic plane stress stiffness matrix D* built from eM, nu.
     FloatMatrixF< 3, 3 >givePlaneStressElasticStiffness() const;
 
     /// Elastic plane stress compliance matrix C* built from eM, nu.
     FloatMatrixF< 3, 3 >givePlaneStressElasticCompliance() const;
+
+    /**
+     * psstiff 2: derivative of the nominal plane-stress stress with respect to
+     * the strain, taken with the damage variables held fixed. @p dEffective is
+     * the derivative of the effective stress, i.e. the algorithmic tangent of
+     * the plastic return. Implemented for damflag 0 and 3, where the nominal
+     * stress is the effective one or a scalar multiple of it; damflag 1 and 2
+     * split the effective stress by its principal values, so they additionally
+     * need the derivative of that split and are not available yet.
+     */
+    FloatMatrixF< 3, 3 >givePlaneStressFrozenDamageTangent(GaussPoint *gp, const FloatMatrixF< 3, 3 > &dEffective) const;
+
+    /**
+     * psstiff 0: the fully consistent plane-stress tangent, including the
+     * growth of the damage variables. Everything it needs is recovered from
+     * the status, so nothing has to be carried over from the stress
+     * evaluation: the converged principal effective stresses and the
+     * hardening variable give the Jacobi matrix of the return, and the trial
+     * stress follows from the strain and the plastic strain of the previous
+     * step.
+     *
+     * Returns false, leaving @p answer untouched, whenever the formula does
+     * not apply: for a damflag other than 1 or 3, if the strain increment was
+     * subdivided (the derivative of the plastic strain increment then no
+     * longer follows from deltaLambda and Gamma), or for an elastic step with
+     * coincident trial principal stresses. The caller then falls back to the
+     * frozen-damage tangent, which stays valid in all of those cases.
+     */
+    bool computePlaneStressConsistentTangent(GaussPoint *gp, const FloatMatrixF< 3, 3 > &dEffective,
+                                             FloatMatrixF< 3, 3 > &answer) const;
+
+    /**
+     * Numerical tangent of the plane-stress stress evaluation, obtained by
+     * central differences of the nominal stress with respect to the strain.
+     * The counterpart of compute3dNumericalTangent, and the reference against
+     * which the analytical tangent is checked. The perturbation is the one
+     * given by numtangentpert, and the temp state is restored afterwards by a
+     * final evaluation at the unperturbed strain.
+     */
+    FloatMatrixF< 3, 3 >computePlaneStressNumericalTangent(GaussPoint *gp, TimeStep *tStep) const;
+
+    /**
+     * Returns (D + D^T)/2 if symtangent is set, and D unchanged otherwise.
+     * Applied to every analytical plane-stress stiffness, tangent and secant
+     * alike, since the secant of the default damage formulation is not
+     * symmetric either. The numerical tangent is deliberately left untouched,
+     * so that it remains an independent reference for the analytical one.
+     */
+    FloatMatrixF< 3, 3 >symmetrizeIfRequested_PlaneStress(const FloatMatrixF< 3, 3 > &D) const;
 
     /// Embeds a plane-stress triplet {x, y, xy} into the full 6-component Voigt form {x, y, zz, 0, 0, xy}.
     static FloatArrayF< 6 >embedPlaneStress(const FloatArrayF< 3 > &v, double zz = 0.);

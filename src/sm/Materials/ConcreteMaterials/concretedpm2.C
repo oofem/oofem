@@ -544,8 +544,15 @@ ConcreteDPM2::initializeFrom(const std::shared_ptr<InputRecord> &ir)
     this->damageFlag = 1; //Default value using damage in tension and compression according to IJSS CDPM2 paper.
     IR_GIVE_OPTIONAL_FIELD(ir, this->damageFlag, _IFT_ConcreteDPM2_damflag);
 
-    // symmetrise the consistent tangent so it works with symmetric solvers
-    int symFlag = 1;
+    // Replace the consistent tangent by (D + D^T)/2, so that it can be used
+    // with a symmetric solver. Off by default: the algorithmic tangent of this
+    // model is genuinely non-symmetric, and symmetrising it discards the
+    // property that makes it worth computing. With the option off the material
+    // reports the matrix as non-symmetric (isCharacteristicMtrxSymmetric), so
+    // the full element matrix is built and unsymmetric storage is needed
+    // (smtype 1); a symmetric scheme keeps only one triangle. checkConsistency
+    // warns about this.
+    int symFlag = 0;
     IR_GIVE_OPTIONAL_FIELD(ir, symFlag, _IFT_ConcreteDPM2_symtangent);
     this->symTangent = ( symFlag != 0 );
 
@@ -588,6 +595,28 @@ ConcreteDPM2::initializeFrom(const std::shared_ptr<InputRecord> &ir)
     IR_GIVE_OPTIONAL_FIELD(ir, this->psTangentLevel, _IFT_ConcreteDPM2_pstangentlevel);
     if ( this->psTangentLevel < 0 || this->psTangentLevel > 10 ) {
         OOFEM_ERROR("pstangentlevel must be between 0 and 10");
+    }
+
+    // Which matrix a plane-stress tangent request returns. 0 (default): fully
+    // consistent including damage growth, 1: algorithmic elastoplastic tangent
+    // alone, 2: nominal-stress tangent at frozen damage. Says nothing about
+    // when the matrix is updated; that is stiffmode and manrmsteps.
+    this->psStiffFlag = 0;
+    IR_GIVE_OPTIONAL_FIELD(ir, this->psStiffFlag, _IFT_ConcreteDPM2_psstiff);
+    if ( this->psStiffFlag < 0 || this->psStiffFlag > 2 ) {
+        OOFEM_ERROR("psstiff must be 0, 1 or 2");
+    }
+    // psstiff 0 is complete for damflag 1 with a single return; where the
+    // formula does not apply it falls back to the frozen-damage tangent, which
+    // is decided where the matrix is asked for rather than here.
+
+    // Optional give-up count for psstiff 0. Off by default: a step that does
+    // not converge is normally cured by the step-length reduction of the
+    // solver, not by changing the matrix.
+    this->psStiffMaxIter = 0;
+    IR_GIVE_OPTIONAL_FIELD(ir, this->psStiffMaxIter, _IFT_ConcreteDPM2_psstiffmaxit);
+    if ( this->psStiffMaxIter < 0 ) {
+        OOFEM_ERROR("psstiffmaxit must not be negative");
     }
 
     // Per-step local-return statistics, off by default.
@@ -710,6 +739,41 @@ ConcreteDPM2::initializeFrom(const std::shared_ptr<InputRecord> &ir)
             throw ValueInputException(ir, _IFT_ConcreteDPM2_energyrateexponent, "must be between 0 and 1");
         }
     }
+}
+
+
+bool
+ConcreteDPM2::isCharacteristicMtrxSymmetric(MatResponseMode rMode) const
+{
+    if ( rMode == ElasticStiffness ) {
+        return true;
+    }
+
+    // The algorithmic tangent, and the plane-stress secant of the default
+    // damage formulation, are not symmetric; symtangent replaces them by
+    // (D + D^T)/2. The plane-stress numerical tangent is deliberately left
+    // unsymmetrised so that it stays an independent reference, so a numerical
+    // tangent never promises symmetry, even where it happens to hold.
+    return this->symTangent && !this->numTangent;
+}
+
+
+int
+ConcreteDPM2::checkConsistency()
+{
+    if ( !this->symTangent ) {
+        // The engineering model owns the sparse matrix type and does not expose
+        // it, so the combination cannot be verified here; this is an advisory.
+        // It is deliberately not OOFEM_WARNING: symtangent 0 is the default and
+        // a legitimate setting, and the regression tests run with -Werror.
+        OOFEM_LOG_WARNING("ConcreteDPM2 %d: symtangent is 0, so the stiffness is not symmetric. "
+                          "It needs an unsymmetric sparse matrix (smtype 1); a symmetric "
+                          "storage scheme keeps one triangle and discards the rest. "
+                          "Use symtangent 1 to symmetrise the stiffness instead.\n",
+                          this->giveNumber() );
+    }
+
+    return StructuralMaterial::checkConsistency();
 }
 
 
@@ -1657,9 +1721,9 @@ ConcreteDPM2::computeDeltaPlasticStrainNormTension(double tempKappaD, double kap
         // fraction of the increment beyond e0 (zero if e0 is not reached)
         factor = max(0., 1. - ( e0 - kappaD ) / ( tempKappaD - kappaD ) );
         deltaPlasticStrain *= factor;
-        deltaPlasticStrainNorm = norm(deltaPlasticStrain);
+        deltaPlasticStrainNorm = computeStrainNorm(deltaPlasticStrain);
     } else {
-        deltaPlasticStrainNorm = norm(deltaPlasticStrain);
+        deltaPlasticStrainNorm = computeStrainNorm(deltaPlasticStrain);
     }
 
     return deltaPlasticStrainNorm;
@@ -1684,9 +1748,9 @@ ConcreteDPM2::computeDeltaPlasticStrainNormCompression(double tempAlpha, double 
     } else if ( tempKappaD > e0 * ( 1. - yieldTolDamage ) && kappaD < e0 * ( 1. - yieldTolDamage ) ) {
         double factor = max(0., 1. - ( e0 - kappaD ) / ( tempKappaD - kappaD ) );
         deltaPlasticStrain *= factor;
-        deltaPlasticStrainNorm = norm(deltaPlasticStrain);
+        deltaPlasticStrainNorm = computeStrainNorm(deltaPlasticStrain);
     } else {
-        deltaPlasticStrainNorm = norm(deltaPlasticStrain);
+        deltaPlasticStrainNorm = computeStrainNorm(deltaPlasticStrain);
     }
 
     double tempKappaP = status->giveTempKappaP();
@@ -4246,38 +4310,11 @@ ConcreteDPM2::computeLinearization_PlaneStress(const FloatArrayF< 3 > &sigTr, do
     double s1Tr, s2Tr, c, sn;
     computePrincipalStress_PlaneStress(sigTr, s1Tr, s2Tr, c, sn);
 
-    const double c2 = c * c;
-    const double sn2 = sn * sn;
-    const double cos2phi = c2 - sn2;
-    const double sin2phi = 2. * sn * c;
-
-    // Rows: derivatives of the principal trial stresses with respect to the
-    // trial stress vector in engineering notation (factor 2 on the shear term).
-    FloatMatrixF< 2, 3 >B;
-    B.at(1, 1) = c2;
-    B.at(1, 2) = sn2;
-    B.at(1, 3) = sin2phi;
-    B.at(2, 1) = sn2;
-    B.at(2, 2) = c2;
-    B.at(2, 3) = -sin2phi;
-
-    // Columns: Cartesian stress generated by a unit principal stress.
-    FloatMatrixF< 3, 2 >A;
-    A.at(1, 1) = c2;
-    A.at(2, 1) = sn2;
-    A.at(3, 1) = sn * c;
-    A.at(1, 2) = sn2;
-    A.at(2, 2) = c2;
-    A.at(3, 2) = -sn * c;
-
-    // delta phi = m . delta sigmaTr / (s1Tr - s2Tr), and the rotation changes
-    // the final stress by (s1 - s2) aPhi delta phi.
-    const FloatArrayF< 3 >mVec = {
-        -0.5 * sin2phi, 0.5 * sin2phi, cos2phi
-    };
-    const FloatArrayF< 3 >aPhi = {
-        -sin2phi, sin2phi, cos2phi
-    };
+    const auto basis = computePlaneStressBasis(c, sn);
+    const auto &B = basis.B;
+    const auto &A = basis.A;
+    const auto &mVec = basis.mVec;
+    const auto &aPhi = basis.aPhi;
 
     // Upper left 3x3 block of the inverse Jacobi matrix at the converged
     // state. The adjustments of the Newton iteration (clipped dF/dKappa,
@@ -5032,6 +5069,687 @@ ConcreteDPM2::giveRealStressVector_PlaneStress(const FloatArrayF< 3 > &fullStrai
 }
 
 
+double
+ConcreteDPM2::computeRFunction(double theta) const
+{
+    const double u = cos(theta);
+    const double e2 = 1. - ecc * ecc;
+    const double b = 2. * ecc - 1.;
+    const double num = 4. * e2 * u * u + b * b;
+    const double root = sqrt(4. * e2 * u * u + 5. * ecc * ecc - 4. * ecc);
+    return num / ( 2. * e2 * u + b * root );
+}
+
+
+double
+ConcreteDPM2::computeDRFunctionDTheta(double theta) const
+{
+    // r = N(u)/D(u) with u = cos(theta), so dr/dtheta = -sin(theta) r'(u).
+    const double u = cos(theta);
+    const double e2 = 1. - ecc * ecc;
+    const double b = 2. * ecc - 1.;
+    const double N = 4. * e2 * u * u + b * b;
+    const double S = 4. * e2 * u * u + 5. * ecc * ecc - 4. * ecc;
+    const double root = sqrt(S);
+    const double D = 2. * e2 * u + b * root;
+    const double dN = 8. * e2 * u;
+    const double dD = 2. * e2 + b * 4. * e2 * u / root;
+    return -sin(theta) * ( dN * D - N * dD ) / ( D * D );
+}
+
+
+FloatArrayF< 4 >
+ConcreteDPM2::computeDEquivStrainDZ_PlaneStress(const PlaneStressInvariants &inv) const
+{
+    // The equivalent strain is the positive root of
+    // 3 rho^2/(2 fc^2) + m qt chi - qt^2 = 0 with qt = epsTilde/e0, so its
+    // derivative follows from implicit differentiation. The bracket below is
+    // the derivative of the yield function with respect to sigmaBar_i taken at
+    // qh1 = 1 and qh2 = qt.
+    const double epsTilde = computeEquivalentStrain(inv.sig, inv.rho, inv.theta);
+    const double qt = epsTilde / e0;
+    const double r = computeRFunction(inv.theta);
+    const double dr = computeDRFunctionDTheta(inv.theta);
+    const double chi = inv.rho * r / ( sqrt(6.) * fc ) + inv.sig / fc;
+
+    const double denom = 2. * qt - m * chi;
+    FloatArrayF< 4 >answer;
+    if ( fabs(denom) < 1.e-20 ) {
+        return answer;
+    }
+
+    const double cRho = 3. * inv.rho / ( fc * fc ) + m * qt * r / ( sqrt(6.) * fc );
+    const double cTheta = m * qt * inv.rho * dr / ( sqrt(6.) * fc );
+    for ( int i = 0; i < 2; i++ ) {
+        answer[i] = e0 / denom * ( m * qt / ( 3. * fc ) + cRho * inv.dRho[i] + cTheta * inv.dTheta[i] );
+    }
+    return answer;
+}
+
+
+FloatArrayF< 4 >
+ConcreteDPM2::computeDAlphaCDZ_PlaneStress(double s1, double s2) const
+{
+    // Under plane stress alpha_c is 0 if s2 >= 0, 1 if s1 <= 0, and
+    // s2^2/(s1^2 + s2^2) in between; only in that last case does it vary.
+    FloatArrayF< 4 >answer;
+    if ( s2 >= 0. || s1 <= 0. ) {
+        return answer;
+    }
+
+    const double sq = s1 * s1 + s2 * s2;
+    if ( sq < 1.e-20 ) {
+        return answer;
+    }
+    const double factor = 2. * s1 * s2 / ( sq * sq );
+    answer[0] = -factor * s2;
+    answer[1] = factor * s1;
+    return answer;
+}
+
+
+FloatArrayF< 4 >
+ConcreteDPM2::computeDDuctilityDamageDZ_PlaneStress(const PlaneStressInvariants &inv) const
+{
+    // x_s = 1 + (As - 1) Rs^Bs with Rs = -sqrt(6) sigma_V/rho for a negative
+    // mean stress and Rs = 0 otherwise, so x_s is constant in tension.
+    FloatArrayF< 4 >answer;
+    if ( inv.sig >= 0. || inv.rho < 1.e-16 ) {
+        return answer;
+    }
+
+    const double Rs = -sqrt(6.) * inv.sig / inv.rho;
+    if ( Rs <= 0. ) {
+        return answer;
+    }
+    const double dxsDRs = ( ASoft - 1. ) * BSoft * pow(Rs, BSoft - 1.);
+    for ( int i = 0; i < 2; i++ ) {
+        double dRsDsi = -sqrt(6.) * ( 1. / ( 3. * inv.rho ) - inv.sig / ( inv.rho * inv.rho ) * inv.dRho[i] );
+        answer[i] = dxsDRs * dRsDsi;
+    }
+    return answer;
+}
+
+
+double
+ConcreteDPM2::computeBetaC_PlaneStress(const PlaneStressInvariants &inv, double kappa) const
+{
+    const double rho = max(inv.rho, 1.e-16);
+    return ft * computeHardeningTwo(kappa) * sqrt(2. / 3.) /
+           ( rho * sqrt(1. + 2. * dilationConst * dilationConst) );
+}
+
+
+FloatArrayF< 4 >
+ConcreteDPM2::computeDBetaCDZ_PlaneStress(const PlaneStressInvariants &inv, double kappa) const
+{
+    // beta_c is proportional to qh2/rho, so its logarithmic derivative is
+    // -d rho/rho in the stress components and H2/qh2 in the hardening variable.
+    FloatArrayF< 4 >answer;
+    if ( inv.rho < 1.e-16 ) {
+        return answer;
+    }
+
+    const double betaC = computeBetaC_PlaneStress(inv, kappa);
+    const double qh2 = computeHardeningTwo(kappa);
+    answer[0] = -betaC * inv.dRho[0] / inv.rho;
+    answer[1] = -betaC * inv.dRho[1] / inv.rho;
+    if ( fabs(qh2) > 1.e-20 ) {
+        answer[2] = betaC * computeHardeningTwoPrime(kappa) / qh2;
+    }
+    return answer;
+}
+
+
+double
+ConcreteDPM2::computeGamma_PlaneStress(const PlaneStressInvariants &inv, double kappa) const
+{
+    // Norm of the gradient of the plastic potential with respect to the stress
+    // tensor. The potential does not depend on the Lode angle, so only the two
+    // invariant derivatives enter.
+    auto dG = computeDGDInv(inv.sig, inv.rho, kappa);
+    return sqrt(dG.at(1) * dG.at(1) / 3. + dG.at(2) * dG.at(2) );
+}
+
+
+FloatArrayF< 4 >
+ConcreteDPM2::computeDGammaDZ_PlaneStress(const PlaneStressInvariants &inv, double kappa) const
+{
+    FloatArrayF< 4 >answer;
+
+    auto dG = computeDGDInv(inv.sig, inv.rho, kappa);
+    const double gamma = sqrt(dG.at(1) * dG.at(1) / 3. + dG.at(2) * dG.at(2) );
+    if ( gamma < 1.e-20 ) {
+        return answer;
+    }
+
+    auto ddG = computeDDGDDInv(inv.sig, inv.rho, kappa);
+    auto ddGDKappa = computeDDGDInvDKappa(inv.sig, inv.rho, kappa);
+
+    const double dGammaDSig = ( dG.at(1) * ddG.at(1, 1) / 3. + dG.at(2) * ddG.at(1, 2) ) / gamma;
+    const double dGammaDRho = ( dG.at(1) * ddG.at(1, 2) / 3. + dG.at(2) * ddG.at(2, 2) ) / gamma;
+    answer[2] = ( dG.at(1) * ddGDKappa.at(1) / 3. + dG.at(2) * ddGDKappa.at(2) ) / gamma;
+
+    for ( int i = 0; i < 2; i++ ) {
+        answer[i] = dGammaDSig / 3. + inv.dRho[i] * dGammaDRho;
+    }
+    return answer;
+}
+
+
+double
+ConcreteDPM2::computePsiDamage(double tempKappaD, double kappaD) const
+{
+    // Mirrors the factor used by computeDeltaPlasticStrainNormTension and its
+    // compressive counterpart, including the relative tolerance on e0.
+    const double threshold = e0 * ( 1. - yieldTolDamage );
+    if ( tempKappaD < threshold ) {
+        return 0.;
+    }
+    if ( kappaD >= threshold ) {
+        return 1.;
+    }
+    if ( tempKappaD - kappaD < 1.e-20 ) {
+        return 0.;
+    }
+    return max(0., 1. - ( e0 - kappaD ) / ( tempKappaD - kappaD ) );
+}
+
+
+FloatArrayF< 4 >
+ConcreteDPM2::computeDPsiDamageDZ(double tempKappaD, double kappaD, const FloatArrayF< 4 > &dKappaD) const
+{
+    // psi is constant except in the step that crosses the threshold, where
+    // psi = (tempKappaD - e0)/(tempKappaD - kappaD) and only tempKappaD varies.
+    FloatArrayF< 4 >answer;
+    const double threshold = e0 * ( 1. - yieldTolDamage );
+    if ( tempKappaD < threshold || kappaD >= threshold ) {
+        return answer;
+    }
+    const double d = tempKappaD - kappaD;
+    if ( d < 1.e-20 || 1. - ( e0 - kappaD ) / d <= 0. ) {
+        return answer;
+    }
+    return dKappaD * ( ( e0 - kappaD ) / ( d * d ) );
+}
+
+
+double
+ConcreteDPM2::computeSofteningSlopeTension(double kappaD, double kappaOne, double kappaTwo,
+                                           double le, double omega, double rateFactor) const
+{
+    // Same constants as computeDamageParamTension, so that the derivative
+    // belongs to the curve that was actually used to evaluate omega.
+    const double ftTemp = ft * ( 1. - yieldTolDamage );
+    double wfMod = wf;
+    double wfOneMod = wfOne;
+    if ( strengthRateType > 0 ) {
+        wfMod *= pow(rateFactor, energyRateExponent - 2.);
+        wfOneMod *= pow(rateFactor, energyRateExponent - 2.);
+    }
+
+    if ( softeningType == 0 ) {
+        return -ftTemp / wfMod;
+    }
+
+    if ( softeningType == 1 ) {
+        // The branch is selected by the current crack opening, exactly as the
+        // closed-form solution in computeDamageParamTension does.
+        const double w = le * ( kappaOne + omega * kappaTwo );
+        if ( w < wfOneMod ) {
+            return -( ftTemp - ftOne ) / wfOneMod;
+        }
+        return -ftOne / ( wfMod - wfOneMod );
+    }
+
+    // Exponential law: sigma_t = ftTemp exp(-w/wf), so the slope is -sigma_t/wf,
+    // and at the solution sigma_t equals the nominal stress (1 - omega) E kappa.
+    return -( 1. - omega ) * eM * kappaD / wfMod;
+}
+
+
+FloatArrayF< 4 >
+ConcreteDPM2::computeDOmegaTensionDZ(double kappaD, double kappaOne, double kappaTwo,
+                                     double le, double omega, double rateFactor,
+                                     const FloatArrayF< 4 > &dKappaD,
+                                     const FloatArrayF< 4 > &dKappaOne,
+                                     const FloatArrayF< 4 > &dKappaTwo) const
+{
+    FloatArrayF< 4 >answer;
+
+    // No growth: omega was held at the previous value, at 1, or the threshold
+    // was not reached, and then the damage does not respond to the strain.
+    if ( kappaD <= e0 * ( 1. - yieldTolDamage ) || omega >= 1. || omega <= 0. ) {
+        return answer;
+    }
+
+    const double slope = computeSofteningSlopeTension(kappaD, kappaOne, kappaTwo, le, omega, rateFactor);
+    const double denom = eM * kappaD + slope * le * kappaTwo;
+    if ( fabs(denom) < 1.e-20 ) {
+        return answer;
+    }
+
+    for ( int i = 0; i < 4; i++ ) {
+        answer[i] = ( ( 1. - omega ) * eM * dKappaD[i]
+                      - slope * le * ( dKappaOne[i] + omega * dKappaTwo[i] ) ) / denom;
+    }
+    return answer;
+}
+
+
+FloatArrayF< 4 >
+ConcreteDPM2::computeDOmegaCompressionDZ(double kappaD, double kappaOne, double kappaTwo,
+                                         double omega, double rateFactor,
+                                         const FloatArrayF< 4 > &dKappaD,
+                                         const FloatArrayF< 4 > &dKappaOne,
+                                         const FloatArrayF< 4 > &dKappaTwo) const
+{
+    FloatArrayF< 4 >answer;
+
+    if ( damageFlag == 3 || kappaD <= e0 * ( 1. - yieldTolDamage ) || omega >= 1. || omega <= 0. ) {
+        return answer;
+    }
+
+    double efCompressionMod = efCompression;
+    if ( strengthRateType > 0 ) {
+        efCompressionMod *= pow(rateFactor, energyRateExponent - 2.);
+    }
+
+    // Exponential law without the element size; sigma_c = (1 - omega) E kappa
+    // at the solution, so the slope with respect to the inelastic strain is
+    // -sigma_c/efc.
+    const double sigmaC = ( 1. - omega ) * eM * kappaD;
+    const double denom = eM * kappaD - sigmaC * kappaTwo / efCompressionMod;
+    if ( fabs(denom) < 1.e-20 ) {
+        return answer;
+    }
+
+    for ( int i = 0; i < 4; i++ ) {
+        answer[i] = ( ( 1. - omega ) * eM * dKappaD[i]
+                      + sigmaC / efCompressionMod * ( dKappaOne[i] + omega * dKappaTwo[i] ) ) / denom;
+    }
+    return answer;
+}
+
+
+ConcreteDPM2::PlaneStressBasis
+ConcreteDPM2::computePlaneStressBasis(double c, double sn)
+{
+    const double c2 = c * c;
+    const double sn2 = sn * sn;
+    const double cos2phi = c2 - sn2;
+    const double sin2phi = 2. * sn * c;
+
+    PlaneStressBasis basis;
+
+    // Rows: derivatives of the principal stresses with respect to the stress
+    // vector in engineering notation (factor 2 on the shear term).
+    basis.B.at(1, 1) = c2;
+    basis.B.at(1, 2) = sn2;
+    basis.B.at(1, 3) = sin2phi;
+    basis.B.at(2, 1) = sn2;
+    basis.B.at(2, 2) = c2;
+    basis.B.at(2, 3) = -sin2phi;
+
+    // Columns: Cartesian stress generated by a unit principal stress.
+    basis.A.at(1, 1) = c2;
+    basis.A.at(2, 1) = sn2;
+    basis.A.at(3, 1) = sn * c;
+    basis.A.at(1, 2) = sn2;
+    basis.A.at(2, 2) = c2;
+    basis.A.at(3, 2) = -sn * c;
+
+    // delta phi = m . delta sigma / (s1 - s2), and the rotation changes the
+    // stress by (s1 - s2) aPhi delta phi.
+    basis.mVec = { -0.5 * sin2phi, 0.5 * sin2phi, cos2phi };
+    basis.aPhi = { -sin2phi, sin2phi, cos2phi };
+
+    return basis;
+}
+
+
+FloatArrayF< 3 >
+ConcreteDPM2::computeNominalStress_PlaneStress(const FloatArrayF< 3 > &effStress,
+                                              double omegaTension, double omegaCompression) const
+{
+    if ( damageFlag == 0 ) {
+        return effStress;
+    }
+
+    if ( damageFlag == 3 ) {
+        return effStress * ( 1. - omegaTension );
+    }
+
+    if ( damageFlag == 1 ) {
+        // Each principal effective stress is reduced by the damage variable
+        // that belongs to its sign. The sign test follows computeAlpha, which
+        // assigns a vanishing principal stress to the positive part; since it
+        // is then multiplied by zero, the choice only matters for the
+        // derivative, and only at exactly zero.
+        double s1, s2, c, sn;
+        computePrincipalStress_PlaneStress(effStress, s1, s2, c, sn);
+        double n1 = s1 * ( 1. - ( s1 >= 0. ? omegaTension : omegaCompression ) );
+        double n2 = s2 * ( 1. - ( s2 >= 0. ? omegaTension : omegaCompression ) );
+        return transformPrincipalToGlobal_PlaneStress(n1, n2, c, sn);
+    }
+
+    OOFEM_ERROR("the plane-stress damage reduction is implemented for damflag 0, 1 and 3 only, not for %d", damageFlag);
+}
+
+
+FloatMatrixF< 3, 3 >
+ConcreteDPM2::computeDNominalDEffective_PlaneStress(const FloatArrayF< 3 > &effStress,
+                                                    double omegaTension, double omegaCompression) const
+{
+    if ( damageFlag == 0 ) {
+        return eye< 3 >();
+    }
+
+    if ( damageFlag == 3 ) {
+        return eye< 3 >() * ( 1. - omegaTension );
+    }
+
+    if ( damageFlag == 1 ) {
+        double s1, s2, c, sn;
+        computePrincipalStress_PlaneStress(effStress, s1, s2, c, sn);
+        const double f1 = 1. - ( s1 >= 0. ? omegaTension : omegaCompression );
+        const double f2 = 1. - ( s2 >= 0. ? omegaTension : omegaCompression );
+
+        // P_omega = A diag(f1, f2) B + (n1 - n2)/(s1 - s2) aPhi (x) m, the
+        // second term accounting for the rotation of the principal axes. When
+        // the principal stresses coincide, both carry the same damage variable
+        // and the factor tends to the common value of f1 = f2, which makes
+        // P_omega a multiple of the unit matrix.
+        const auto basis = computePlaneStressBasis(c, sn);
+        FloatMatrixF< 2, 2 >F;
+        F.at(1, 1) = f1;
+        F.at(2, 2) = f2;
+
+        double eta;
+        if ( fabs(s1 - s2) > 1.e-12 * ( fabs(s1) + fabs(s2) ) ) {
+            eta = ( f1 * s1 - f2 * s2 ) / ( s1 - s2 );
+        } else {
+            eta = f1;
+        }
+
+        return dot(basis.A, dot(F, basis.B) ) + dyad(basis.aPhi, basis.mVec) * eta;
+    }
+
+    OOFEM_ERROR("the plane-stress damage reduction is implemented for damflag 0, 1 and 3 only, not for %d", damageFlag);
+}
+
+
+FloatMatrixF< 3, 3 >
+ConcreteDPM2::symmetrizeIfRequested_PlaneStress(const FloatMatrixF< 3, 3 > &D) const
+{
+    if ( !this->symTangent ) {
+        return D;
+    }
+
+    FloatMatrixF< 3, 3 >sym;
+    for ( int i = 1; i <= 3; i++ ) {
+        for ( int j = 1; j <= 3; j++ ) {
+            sym.at(i, j) = 0.5 * ( D.at(i, j) + D.at(j, i) );
+        }
+    }
+    return sym;
+}
+
+
+FloatMatrixF< 3, 3 >
+ConcreteDPM2::computePlaneStressNumericalTangent(GaussPoint *gp, TimeStep *tStep) const
+{
+    auto status = static_cast< ConcreteDPM2Status * >( giveStatus(gp) );
+    FloatArray s6 = status->giveTempStrainVector();
+    const FloatArrayF< 3 >strain = { s6.at(1), s6.at(2), s6.at(6) };
+    const double dl = this->numTangentPert;
+
+    FloatMatrixF< 3, 3 >answer;
+    for ( int j = 1; j <= 3; j++ ) {
+        auto sp = strain;
+        auto sm = strain;
+        sp.at(j) += dl;
+        sm.at(j) -= dl;
+        auto fp = this->giveRealStressVector_PlaneStress(sp, gp, tStep);
+        auto fm = this->giveRealStressVector_PlaneStress(sm, gp, tStep);
+        for ( int i = 1; i <= 3; i++ ) {
+            answer.at(i, j) = ( fp.at(i) - fm.at(i) ) / ( 2. * dl );
+        }
+    }
+    // Restore the temp state, which the perturbed evaluations overwrote.
+    this->giveRealStressVector_PlaneStress(strain, gp, tStep);
+
+    return answer;
+}
+
+
+bool
+ConcreteDPM2::computePlaneStressConsistentTangent(GaussPoint *gp, const FloatMatrixF< 3, 3 > &dEffective,
+                                                  FloatMatrixF< 3, 3 > &answer) const
+{
+    // damflag 1 splits the effective stress by the sign of its principal
+    // values, damflag 3 reduces all of it by the tensile damage variable; both
+    // fit the same formula, the second one with omega_t in place of both
+    // damage variables. damflag 0 has no damage to differentiate and the
+    // frozen-damage matrix is already exact, and damflag 2 would need the
+    // derivative of its scalar factor, which does not exist yet.
+    if ( damageFlag != 1 && damageFlag != 3 ) {
+        return false;
+    }
+
+    auto status = static_cast< ConcreteDPM2Status * >( giveStatus(gp) );
+
+    // The derivative of the plastic strain increment rests on
+    // ||d eps_p|| = deltaLambda * Gamma, which holds for a single return only.
+    if ( status->giveSubdivisionDepth() > 0 || status->giveTempDeletionFlag() ) {
+        return false;
+    }
+
+    const double rateFactor = giveCurrentRateFactor(gp);
+    const double kappa = status->giveTempKappaP();
+    const double deltaLambda = status->giveDeltaLambda();
+
+    const auto &eff6 = status->giveTempEffectiveStress();
+    const FloatArrayF< 3 >effStress = { eff6[0], eff6[1], eff6[5] };
+
+    double s1, s2, c, sn;
+    computePrincipalStress_PlaneStress(effStress, s1, s2, c, sn);
+    auto invs = computeInvariants_PlaneStress(s1, s2);
+
+    // Trial stress of the step, recovered from the strain and from the plastic
+    // strain at the beginning of the step.
+    const auto &strain6 = status->giveTempReducedStrain();
+    const auto &plasticStrainOld = status->givePlasticStrain();
+    const FloatArrayF< 3 >elasticTrial = {
+        strain6[0] - plasticStrainOld[0],
+        strain6[1] - plasticStrainOld[1],
+        strain6[5] - plasticStrainOld[5]
+    };
+    auto sigTr = dot(givePlaneStressElasticStiffness(), elasticTrial);
+    double s1Tr, s2Tr, cTr, snTr;
+    computePrincipalStress_PlaneStress(sigTr, s1Tr, s2Tr, cTr, snTr);
+
+    // W: first two columns of the inverse Jacobi matrix of the converged
+    // return. Rows 1 and 2 form M, row 3 holds the sensitivity of the
+    // hardening variable and row 4 that of the plastic multiplier. For an
+    // elastic step the stresses follow the trial values and the other two
+    // unknowns do not respond.
+    FloatMatrixF< 4, 2 >W;
+    if ( deltaLambda > 0. ) {
+        auto J = computeJacobian_PlaneStress(invs, kappa, deltaLambda);
+        auto Jinv = inv(J);
+        for ( int i = 1; i <= 4; i++ ) {
+            for ( int j = 1; j <= 2; j++ ) {
+                W.at(i, j) = Jinv.at(i, j);
+            }
+        }
+    } else {
+        W.at(1, 1) = 1.;
+        W.at(2, 2) = 1.;
+    }
+
+    // Auxiliary derivatives, all taken with respect to
+    // z = (sigmaBar_1, sigmaBar_2, kappa_p, deltaLambda).
+    auto dEpsTilde = computeDEquivStrainDZ_PlaneStress(invs);
+    auto dAlphaC = computeDAlphaCDZ_PlaneStress(s1, s2);
+    auto dXs = computeDDuctilityDamageDZ_PlaneStress(invs);
+    const double xs = computeDuctilityMeasureDamage(gp, invs.sig, invs.rho);
+    const double gamma = computeGamma_PlaneStress(invs, kappa);
+    auto dGamma = computeDGammaDZ_PlaneStress(invs, kappa);
+
+    FloatArrayF< 4 >dNorm;
+    for ( int i = 0; i < 3; i++ ) {
+        dNorm[i] = deltaLambda * dGamma[i];
+    }
+    dNorm[3] = gamma;
+
+    const auto deltaPlasticStrain = status->giveTempPlasticStrain() - status->givePlasticStrain();
+    const double rawNorm = computeStrainNorm(deltaPlasticStrain);
+
+    const double alphaC = status->giveTempAlpha();
+    const double betaC = computeBetaC_PlaneStress(invs, kappa);
+    auto dBetaC = computeDBetaCDZ_PlaneStress(invs, kappa);
+
+    // Tension: the history variables are frozen unless the damage loading
+    // function was satisfied and the damage variable actually grew.
+    FloatArrayF< 4 >dOmegaT;
+    const double kappaDTOld = status->giveKappaDTension();
+    const double kappaDT = status->giveTempKappaDTension();
+    const double omegaT = status->giveTempDamageTension();
+    if ( kappaDT > kappaDTOld && omegaT > status->giveDamageTension() && xs > 0. ) {
+        auto dKappaDT = dEpsTilde * ( 1. / rateFactor );
+        const double psiT = computePsiDamage(kappaDT, kappaDTOld);
+        auto dPsiT = computeDPsiDamageDZ(kappaDT, kappaDTOld, dKappaDT);
+
+        FloatArrayF< 4 >dK1, dK2;
+        for ( int i = 0; i < 4; i++ ) {
+            dK1[i] = ( rawNorm * dPsiT[i] + psiT * dNorm[i] ) / ( xs * rateFactor )
+                     - psiT * rawNorm / ( xs * xs * rateFactor ) * dXs[i];
+            dK2[i] = dKappaDT[i] / xs - ( kappaDT - kappaDTOld ) / ( xs * xs ) * dXs[i];
+        }
+        dOmegaT = computeDOmegaTensionDZ(kappaDT, status->giveTempKappaDTensionOne(),
+                                        status->giveTempKappaDTensionTwo(), status->giveLe(),
+                                        omegaT, rateFactor, dKappaDT, dK1, dK2);
+    }
+
+    // Compression.
+    FloatArrayF< 4 >dOmegaC;
+    const double kappaDCOld = status->giveKappaDCompression();
+    const double kappaDC = status->giveTempKappaDCompression();
+    const double omegaC = status->giveTempDamageCompression();
+    if ( kappaDC > kappaDCOld && omegaC > status->giveDamageCompression() && xs > 0. ) {
+        const double deltaEquiv = status->giveTempEquivStrain() - status->giveEquivStrain();
+        FloatArrayF< 4 >dKappaDC;
+        for ( int i = 0; i < 4; i++ ) {
+            dKappaDC[i] = ( alphaC * dEpsTilde[i] + deltaEquiv * dAlphaC[i] ) / rateFactor;
+        }
+        const double psiC = computePsiDamage(kappaDC, kappaDCOld);
+        auto dPsiC = computeDPsiDamageDZ(kappaDC, kappaDCOld, dKappaDC);
+
+        FloatArrayF< 4 >dK1, dK2;
+        for ( int i = 0; i < 4; i++ ) {
+            double dProduct = alphaC * betaC * rawNorm * dPsiC[i]
+                              + psiC * ( betaC * rawNorm * dAlphaC[i]
+                                         + alphaC * rawNorm * dBetaC[i]
+                                         + alphaC * betaC * dNorm[i] );
+            dK1[i] = dProduct / ( xs * rateFactor )
+                     - psiC * alphaC * betaC * rawNorm / ( xs * xs * rateFactor ) * dXs[i];
+            dK2[i] = dKappaDC[i] / xs - ( kappaDC - kappaDCOld ) / ( xs * xs ) * dXs[i];
+        }
+        dOmegaC = computeDOmegaCompressionDZ(kappaDC, status->giveTempKappaDCompressionOne(),
+                                            status->giveTempKappaDCompressionTwo(),
+                                            omegaC, rateFactor, dKappaDC, dK1, dK2);
+    }
+
+    // N_d combines the reduction of the principal stresses by the current
+    // damage with the sensitivity of the damage variables themselves.
+    // damflag 3 applies omega_t to the whole effective stress, so both
+    // principal stresses carry it whatever their sign; damflag 1 picks the
+    // damage variable that belongs to the sign of each of them.
+    const bool isotropicDamage = ( damageFlag == 3 );
+    const bool tension1 = isotropicDamage || s1 >= 0.;
+    const bool tension2 = isotropicDamage || s2 >= 0.;
+
+    const double w1 = min(( tension1 ? omegaT : omegaC ), 0.999999);
+    const double w2 = min(( tension2 ? omegaT : omegaC ), 0.999999);
+    const auto &dw1 = ( tension1 ? dOmegaT : dOmegaC );
+    const auto &dw2 = ( tension2 ? dOmegaT : dOmegaC );
+
+    FloatMatrixF< 2, 4 >Nd;
+    Nd.at(1, 1) = 1. - w1;
+    Nd.at(2, 2) = 1. - w2;
+    for ( int j = 1; j <= 4; j++ ) {
+        Nd.at(1, j) -= s1 * dw1[j - 1];
+        Nd.at(2, j) -= s2 * dw2[j - 1];
+    }
+
+    auto NdW = dot(Nd, W);
+
+    const double n1 = ( 1. - w1 ) * s1;
+    const double n2 = ( 1. - w2 ) * s2;
+    double etaD;
+    if ( fabs(s1Tr - s2Tr) > 1.e-12 * ( fabs(s1Tr) + fabs(s2Tr) ) ) {
+        etaD = ( n1 - n2 ) / ( s1Tr - s2Tr );
+    } else {
+        // Coincident trial principal stresses: the limit of the factor is the
+        // difference of the entries in the first row of Nd W.
+        etaD = NdW.at(1, 1) - NdW.at(1, 2);
+    }
+
+    auto basis = computePlaneStressBasis(c, sn);
+    answer = dot(dot(basis.A, dot(NdW, basis.B) ) + dyad(basis.aPhi, basis.mVec) * etaD,
+                 givePlaneStressElasticStiffness() );
+    return true;
+}
+
+
+FloatMatrixF< 3, 3 >
+ConcreteDPM2::givePlaneStressFrozenDamageTangent(GaussPoint *gp, const FloatMatrixF< 3, 3 > &dEffective) const
+{
+    // damflag 0: the nominal stress is the effective stress, so there is no
+    // damage term to freeze and the effective tangent is already the answer.
+    if ( damageFlag == 0 ) {
+        return dEffective;
+    }
+
+    // damflag 3: sigma = sigma_eff * (1 - omega_t), so with omega_t frozen the
+    // nominal tangent is an exact scalar multiple of the effective one. The
+    // damage is capped slightly below one to keep the matrix regular.
+    if ( damageFlag == 3 ) {
+        auto status = static_cast< ConcreteDPM2Status * >( giveStatus(gp) );
+        auto D = dEffective;
+        D *= 1. - min(status->giveTempDamageTension(), 0.999999);
+        return D;
+    }
+
+    // damflag 1 builds the nominal stress from the tension and compression
+    // parts of the effective stress, so its frozen-damage tangent is
+    // P_omega * dEffective, with P_omega differentiating the split as well.
+    // Only the current damage variables enter, which is what allows this term
+    // to be formed from an effective tangent obtained by the subincrement
+    // recursion (see the hand-off note, end of the damage-stiffness section).
+    if ( damageFlag == 1 ) {
+        auto status = static_cast< ConcreteDPM2Status * >( giveStatus(gp) );
+        double omegaTension = min(status->giveTempDamageTension(), 0.999999);
+        double omegaCompression = min(status->giveTempDamageCompression(), 0.999999);
+        // In-plane components of the Voigt form written by embedPlaneStress.
+        // No rate factor is involved: the plane-stress driver stores the
+        // unscaled effective stress.
+        const auto &eff6 = status->giveTempEffectiveStress();
+        const FloatArrayF< 3 >effStress = { eff6[0], eff6[1], eff6[5] };
+        return dot(this->computeDNominalDEffective_PlaneStress(effStress, omegaTension, omegaCompression), dEffective);
+    }
+
+    // damflag 2 reduces the effective stress by a scalar factor that depends
+    // on alpha_c, which is itself a function of the principal stresses, so its
+    // frozen-damage tangent needs d alpha_c / d sigma_eff in addition. That
+    // derivative is not implemented yet.
+    OOFEM_ERROR("psstiff 2 is available for damflag 0, 1 and 3; damflag 2 also needs the "
+                "derivative of alpha_c with respect to the effective stress, "
+                "which is not implemented yet");
+}
+
+
 FloatMatrixF< 3, 3 >
 ConcreteDPM2::givePlaneStressStiffMtrx(MatResponseMode mode, GaussPoint *gp, TimeStep *tStep) const
 {
@@ -5049,37 +5767,103 @@ ConcreteDPM2::givePlaneStressStiffMtrx(MatResponseMode mode, GaussPoint *gp, Tim
 
     auto status = static_cast< ConcreteDPM2Status * >( giveStatus(gp) );
 
-    // TangentStiffness: the algorithmic (consistent) tangent of the plastic
-    // stress return, stored in the status by the last stress evaluation (see
-    // performPlasticityReturn_PlaneStress and the hand-off note, "Algorithmic
-    // stiffness matrix for plane stress"). It linearizes the effective-stress
-    // algorithm only; the influence of damage is deliberately not taken into
-    // account. Fallbacks to the elastic-based estimate below: before the
-    // first stress evaluation (e.g. right after a restart), and for an
-    // integration point marked for deletion, which transfers zero stress but
-    // should not singularize the global matrix.
-    if ( mode == TangentStiffness && !status->giveTempDeletionFlag() && status->hasPlaneStressTangent() ) {
-        return status->givePlaneStressTangent();
+    // An integration point marked for deletion transfers zero stress whatever
+    // the strain, so both the derivative and the secant of its response are
+    // zero. Earlier versions returned the elastic matrix here, on the grounds
+    // that a vanishing contribution might singularize the global matrix. That
+    // made the stiffness inconsistent with the internal forces: the point
+    // contributed nothing to the residual but still resisted deformation in
+    // the matrix, so the global iteration was no longer differentiating its
+    // own residual. A node loses all stiffness only if every element around it
+    // has died, which is a genuine mechanism and better reported by the solver
+    // than hidden behind a fictitious stiffness. The initial elastic matrix,
+    // requested through ElasticStiffness above, is deliberately left intact.
+    if ( status->giveTempDeletionFlag() ) {
+        return FloatMatrixF< 3, 3 >();
     }
 
-    // SecantStiffness (and the tangent fallbacks): the elastic matrix, scaled
-    // by the secant damage factor for the stress formulas that reduce to a
-    // single scalar factor (damFlag 2 and 3). damFlag 0 and 1 (the default
-    // tension/compression split) is not representable as a scalar multiple of
-    // the elastic matrix, so the unscaled elastic matrix is returned in that
-    // case, same limitation as the existing
-    // ConcreteDPM2::compute3dSecantStiffness.
+    // TangentStiffness: psstiff selects which matrix is delivered, from the
+    // plastic-return tangent alone up to the fully consistent one. This says
+    // nothing about how often the caller asks: the update frequency belongs to
+    // the engineering model (stiffmode) and the solver (manrmsteps). An
+    // analysis wanting the elastic matrix or the damaged secant asks for those
+    // through stiffmode 2 and 1, which never reach this branch.
+    if ( mode == TangentStiffness ) {
+        // numtangent replaces the analytical matrix by central differences of
+        // the stress evaluation, as it does for the 3d and 1d paths. It is
+        // meant for checking the analytical tangent, not for production.
+        if ( this->numTangent ) {
+            return this->computePlaneStressNumericalTangent(gp, tStep);
+        }
+
+        // Derivative of the effective stress: the algorithmic tangent of the
+        // plastic return, stored in the status by the last stress evaluation
+        // (see performPlasticityReturn_PlaneStress and the hand-off note,
+        // "Algorithmic stiffness matrix for plane stress"). The elastic matrix
+        // stands in where no tangent has been stored yet, which happens before
+        // the first stress evaluation, e.g. right after a restart.
+        if ( status->hasPlaneStressTangent() ) {
+            D = status->givePlaneStressTangent();
+        }
+
+        if ( psStiffFlag == 1 ) {
+            return symmetrizeIfRequested_PlaneStress(D);
+        }
+
+        if ( psStiffFlag == 2 ) {
+            return symmetrizeIfRequested_PlaneStress(this->givePlaneStressFrozenDamageTangent(gp, D) );
+        }
+
+        if ( psStiffFlag == 0 ) {
+            // The fully consistent tangent, where the formula applies. It does
+            // not cover a subdivided strain increment or a damflag other
+            // than 1, and in those cases the frozen-damage tangent, which
+            // stays valid, is returned instead.
+            // The consistent tangent is not unique where the stress evaluation
+            // switches regime, and the global iteration can then oscillate
+            // between the two sides instead of converging. The remedy is left
+            // to the solver, which shortens the step; only if psstiffmaxit is
+            // given does the material itself give up after that many requests
+            // in one step and offer the frozen-damage tangent instead, which is
+            // continuous and positive definite.
+            bool giveUp = false;
+            if ( this->psStiffMaxIter > 0 ) {
+                giveUp = status->noteTangentRequest(tStep->giveNumber() ) > this->psStiffMaxIter;
+            }
+
+            FloatMatrixF< 3, 3 >consistent;
+            if ( !giveUp && this->computePlaneStressConsistentTangent(gp, D, consistent) ) {
+                return symmetrizeIfRequested_PlaneStress(consistent);
+            }
+            return symmetrizeIfRequested_PlaneStress(this->givePlaneStressFrozenDamageTangent(gp, D) );
+        }
+
+        OOFEM_ERROR("unexpected psstiff value %d", psStiffFlag);
+    }
+
+    // SecantStiffness: the elastic matrix mapped through the damage reduction,
+    // P_omega * De, which is what the algorithmic stiffness reduces to for
+    // elastic unloading (see the hand-off note, damage-stiffness section). For
+    // damflag 3 this is the elastic matrix times (1 - omega_t) and for
+    // damflag 0 it is the elastic matrix itself, as before; for damflag 1 the
+    // tension/compression split makes it a genuine matrix rather than a scalar
+    // multiple, which is why it cannot be obtained by scaling.
     double omegaTension = min(status->giveTempDamageTension(), 0.999999);
     double omegaCompression = min(status->giveTempDamageCompression(), 0.999999);
-    double alpha = status->giveTempAlpha();
 
     if ( damageFlag == 2 ) {
+        // Still the scalar factor of the stress formula: the exact secant
+        // would also involve the derivative of alpha_c, as for psstiff 2.
+        double alpha = status->giveTempAlpha();
         D *= ( 1. - ( 1. - alpha ) * omegaTension ) * ( 1. - alpha * omegaCompression );
-    } else if ( damageFlag == 3 ) {
-        D *= ( 1. - omegaTension );
+        return symmetrizeIfRequested_PlaneStress(D);
     }
 
-    return D;
+    // In-plane components of the Voigt form written by embedPlaneStress.
+    const auto &eff6 = status->giveTempEffectiveStress();
+    const FloatArrayF< 3 >effStress = { eff6[0], eff6[1], eff6[5] };
+
+    return symmetrizeIfRequested_PlaneStress(dot(this->computeDNominalDEffective_PlaneStress(effStress, omegaTension, omegaCompression), D) );
 }
 
 int
