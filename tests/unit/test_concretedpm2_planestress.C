@@ -60,8 +60,9 @@ TEST_CASE( "tests/unit/concretedpm2_planestress", "[ConcreteDPM2]" ) {
     };
 
     // Boundary / symmetric states. Only used to check quantities that are
-    // proven smooth there (the yield function f and the invariants themselves);
-    // see algoCDPM.tex, "Non-uniqueness of the Jacobi matrix".
+    // smooth there (the yield function f and the invariants themselves); the
+    // Jacobi matrix is not unique at these states, so its blocks are not
+    // checked here.
     std::vector< std::pair< double, double > > boundaryStates = {
         { 3.0, 0.0 },      // uniaxial tension,        theta = 0
         { 0.0, -3.0 },     // uniaxial compression,    theta = pi/3
@@ -73,7 +74,7 @@ TEST_CASE( "tests/unit/concretedpm2_planestress", "[ConcreteDPM2]" ) {
     // Kappa values used only when kappa itself is the finite-difference
     // direction: avoid landing exactly on the hardening-law kinks at kappa = 0
     // (computeHardeningOne is constant for kappa <= 0, cubic for 0 < kappa < 1)
-    // and kappa = 1 (see algoCDPM.tex / computeHardeningOnePrime).
+    // and kappa = 1 (see computeHardeningOnePrime).
     std::vector< double > kappasForKappaFD = { 0.3, 0.6, 0.8, 1.4, 2.0 };
 
     SECTION( "computeInvariants_PlaneStress is internally consistent" ) {
@@ -93,8 +94,8 @@ TEST_CASE( "tests/unit/concretedpm2_planestress", "[ConcreteDPM2]" ) {
     }
 
     SECTION( "Lode angle derivative uses the sgn(0) = 0 convention at degenerate states" ) {
-        // The hand-off note reports that sgn(0) = +-1 fails to converge for an
-        // equibiaxial-tension trial state; sgn(0) = 0 is used instead. Check
+        // sgn(0) = +-1 was found not to converge for an equibiaxial-tension
+        // trial state; sgn(0) = 0 is used instead. Check
         // that the degenerate cases (s1 = s2, or one of them exactly zero)
         // produce finite, vanishing one-sided-average derivatives rather than
         // propagating a +-1 sign jump.
@@ -240,8 +241,7 @@ TEST_CASE( "tests/unit/concretedpm2_planestress", "[ConcreteDPM2]" ) {
         // Integration-level check of the actual 4x4 Newton solve (not just its
         // building blocks): for a trial state outside the yield surface, the
         // regular return must converge, land (approximately) on f = 0, and
-        // produce a non-negative plastic multiplier (admissibility, see
-        // "Admissibility of the solution" in algoCDPM.tex).
+        // produce a non-negative plastic multiplier (admissibility).
         //
         // The trial excursions below are deliberately modest (a realistic
         // single load increment, not an arbitrarily large jump): with the
@@ -250,9 +250,8 @@ TEST_CASE( "tests/unit/concretedpm2_planestress", "[ConcreteDPM2]" ) {
         // convergence of a single, undamped Newton solve shrinks accordingly.
         // Recovering from larger jumps is the job of the strain-subdivision
         // loop in performPlasticityReturn_PlaneStress (not tested here, since
-        // it requires a GaussPoint/status), consistent with "Admissibility of
-        // the solution" in algoCDPM.tex, which prescribes damping or strain
-        // subdivision as the fallback for exactly this situation.
+        // it requires a GaussPoint/status): damping or strain subdivision is
+        // the intended fallback for exactly this situation.
         std::vector< std::pair< double, double > > trialStates = {
             { 3.05, 0.0 },     // uniaxial tension, just past ft = 3
             { 0.0, -32.0 },    // uniaxial compression, just past fc = 30
@@ -282,7 +281,6 @@ TEST_CASE( "tests/unit/concretedpm2_planestress", "[ConcreteDPM2]" ) {
         // converged return to the trial state,
         //   delta sigma = T delta sigmaTr + t delta kappaTr
         //   delta kappa = n . delta sigmaTr + mu delta kappaTr
-        // (algoCDPM.tex, "Algorithmic stiffness matrix for plane stress");
         // the algorithmic stiffness of an unsubdivided step is T De. Check all
         // four blocks against central finite differences of the full return
         // map (principal decomposition -> 4x4 Newton solve -> rotation back).
@@ -390,8 +388,8 @@ TEST_CASE( "tests/unit/concretedpm2_planestress", "[ConcreteDPM2]" ) {
     SECTION( "P_omega matches finite differences of the damage reduction, for damflag 0, 1 and 3" ) {
         // Stress states deliberately away from sigma_1 = sigma_2 and from a
         // vanishing principal stress: the split assigns a principal stress to
-        // tension or to compression by its sign, so the derivative jumps there
-        // (see the hand-off note, remarks on non-smooth states).
+        // tension or to compression by its sign, so the derivative jumps
+        // there.
         std::vector< FloatArrayF< 3 > > states = {
             { 4.0, 1.5, 0.8 },      // both principal stresses positive
             { -5.0, -9.0, 1.2 },    // both negative

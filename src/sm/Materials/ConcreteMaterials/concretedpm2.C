@@ -4045,8 +4045,7 @@ ConcreteDPM2::computeDDRhoDDStress(const FloatArrayF< 6 > &stress) const
 //   *** PLANE STRESS STRESS RETURN (ConcreteDPM2) ***
 //   ***********************************************
 //
-// See the hand-off note / algoCDPM.tex, section "Suggested algorithm for plane
-// stress conditions". The return works with the in-plane principal effective
+// The return works with the in-plane principal effective
 // stresses (s1, s2), with kappa and deltaLambda as the other two unknowns of a
 // 4x4 Newton system. Everything is stored back in the existing 6-component
 // status fields (sigma_z = 0, epsPz kept in component zz of plasticStrain), so
@@ -4056,7 +4055,7 @@ ConcreteDPM2::computeDDRhoDDStress(const FloatArrayF< 6 > &stress) const
 namespace {
 // Dedicated sign function with sgn(0) = 0 (average of the one-sided derivatives).
 // Needed for the Lode angle derivatives below: using std::copysign-like +-1 at
-// zero was found (see hand-off note) to not converge for an equibiaxial trial state.
+// zero was found to not converge for an equibiaxial trial state.
 double
 sgn_PlaneStress(double x, double tol)
 {
@@ -4258,7 +4257,7 @@ ConcreteDPM2::computeJacobian_PlaneStress(const PlaneStressInvariants &inv, doub
     auto Gk = computeDDGDPrincipalDKappa_PlaneStress(inv, kappa);
     auto f = computeDFDPrincipal_PlaneStress(inv, kappa);
     // psreturn 0 and 1 clip a positive dF/dKappa to zero (the pre-existing 3d
-    // convention); 2 and 3 use the uncut formula of the hand-off note.
+    // convention); 2 and 3 use the uncut formula.
     const bool clipDFDKappa = ( this->psReturnFlag == 0 ) ||
                               ( this->psReturnFlag == 1 );
     double fKappa = clipDFDKappa ?
@@ -4299,8 +4298,7 @@ ConcreteDPM2::PlaneStressLinearization
 ConcreteDPM2::computeLinearization_PlaneStress(const FloatArrayF< 3 > &sigTr, double s1, double s2,
                                                double kappa, double deltaLambda) const
 {
-    // Consistent linearization of one converged return, see "Algorithmic
-    // stiffness matrix for plane stress" in the hand-off note / algoCDPM.tex.
+    // Consistent linearization of one converged return.
     // Stage 1 maps a change of the Cartesian trial stress on changes of the
     // principal trial stresses (matrix B) and of the principal direction
     // (vector m); stage 2 maps those on changes of the final principal
@@ -4506,8 +4504,8 @@ ConcreteDPM2::performRegularReturn_PlaneStress(double &s1, double &s2, double &d
 
             // If kappa is still below 1 but the current stress estimate already
             // violates the FULLY HARDENED (kappa=1) surface, hardening alone
-            // cannot resolve the violation: dF/dKappa is then typically positive
-            // (see hand-off note / algoCDPM.tex), which makes the coupled 4x4
+            // cannot resolve the violation: dF/dKappa is then typically
+            // positive, which makes the coupled 4x4
             // solve predict a spurious negative deltaLambda in the kappa-Delta
             // Lambda block and can derail the Newton iteration entirely. In that
             // regime, freeze kappa and solve the reduced 3x3 system (s1, s2,
@@ -4625,8 +4623,7 @@ ConcreteDPM2::performPlasticityReturn_PlaneStress_Monotone(GaussPoint *gp, const
     double dLambdaTot = 0.;
 
     // Algorithmic tangent, propagated through the accepted subincrements by
-    // the recursion (see "Propagation of derivatives through the substeps" in
-    // the hand-off note / algoCDPM.tex)
+    // the recursion
     //
     //   D_j   = T_j (D_{j-1} + h_j De) + t_j d_{j-1}^T
     //   d_j^T = n_j^T (D_{j-1} + h_j De) + mu_j d_{j-1}^T
@@ -4937,9 +4934,9 @@ ConcreteDPM2::performPlasticityReturn_PlaneStress(GaussPoint *gp, const FloatArr
     // Algorithmic tangent. This legacy loop has no scalar subdivision
     // parametrisation to propagate derivatives through, so the whole strain
     // increment is linearized as one return at the final state with the
-    // summed plastic multiplier (the pstangentlevel = 0 approximation of the
-    // hand-off note); this is exact whenever no subdivision was needed, which
-    // is the common case.
+    // summed plastic multiplier (the pstangentlevel = 0 approximation);
+    // this is exact whenever no subdivision was needed, which is the common
+    // case.
     if ( dLambdaTot > 0. ) {
         try {
             auto sigTrTotal = dot(Dps, strain - epsPStart);
@@ -5727,7 +5724,7 @@ ConcreteDPM2::givePlaneStressFrozenDamageTangent(GaussPoint *gp, const FloatMatr
     // P_omega * dEffective, with P_omega differentiating the split as well.
     // Only the current damage variables enter, which is what allows this term
     // to be formed from an effective tangent obtained by the subincrement
-    // recursion (see the hand-off note, end of the damage-stiffness section).
+    // recursion.
     if ( damageFlag == 1 ) {
         auto status = static_cast< ConcreteDPM2Status * >( giveStatus(gp) );
         double omegaTension = min(status->giveTempDamageTension(), 0.999999);
@@ -5798,8 +5795,7 @@ ConcreteDPM2::givePlaneStressStiffMtrx(MatResponseMode mode, GaussPoint *gp, Tim
 
         // Derivative of the effective stress: the algorithmic tangent of the
         // plastic return, stored in the status by the last stress evaluation
-        // (see performPlasticityReturn_PlaneStress and the hand-off note,
-        // "Algorithmic stiffness matrix for plane stress"). The elastic matrix
+        // (see performPlasticityReturn_PlaneStress). The elastic matrix
         // stands in where no tangent has been stored yet, which happens before
         // the first stress evaluation, e.g. right after a restart.
         if ( status->hasPlaneStressTangent() ) {
@@ -5843,7 +5839,7 @@ ConcreteDPM2::givePlaneStressStiffMtrx(MatResponseMode mode, GaussPoint *gp, Tim
 
     // SecantStiffness: the elastic matrix mapped through the damage reduction,
     // P_omega * De, which is what the algorithmic stiffness reduces to for
-    // elastic unloading (see the hand-off note, damage-stiffness section). For
+    // elastic unloading. For
     // damflag 3 this is the elastic matrix times (1 - omega_t) and for
     // damflag 0 it is the elastic matrix itself, as before; for damflag 1 the
     // tension/compression split makes it a genuine matrix rather than a scalar

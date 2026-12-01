@@ -1585,9 +1585,9 @@ public:
      * for the plane stress case. The stress evaluation also stores the algorithmic
      * (consistent) tangent of the plastic stress return in the status, propagated
      * through the strain subdivision up to the level selected by psTangentLevel;
-     * givePlaneStressStiffMtrx returns it for TangentStiffness requests. The
-     * influence of damage on the stiffness is deliberately not taken into account.
-     * See doc/... or the hand-off note for the derivation of the formulas below.
+     * givePlaneStressStiffMtrx returns it for TangentStiffness requests.
+     * Whether the influence of damage on the stiffness is included as well is
+     * selected by psstiff.
      * The legacy generic approach (3d return mapping + out-of-plane strain
      * iteration) can be selected instead via the "oldps 1" input record
      * field (oldPlaneStressFlag), for comparative studies without rebuilding.
@@ -1742,9 +1742,8 @@ public:
 
     /**
      * Derivative of the nominal plane-stress stress with respect to the
-     * effective stress at frozen damage, i.e. the matrix P_omega of the
-     * hand-off note ("Algorithmic stiffness matrix for plane stress with
-     * damage"). It is the exact derivative of
+     * effective stress at frozen damage, i.e. the matrix P_omega. It is the
+     * exact derivative of
      * computeNominalStress_PlaneStress with respect to its first argument.
      * Implemented for damflag 0, 1 and 3; damflag 2 would additionally need
      * the derivative of alpha_c with respect to the principal stresses.
@@ -1757,8 +1756,7 @@ public:
      * z = (sigmaBar_1, sigmaBar_2, kappa_p, deltaLambda), the unknowns of the
      * plane-stress return. They are the building blocks of the derivatives of
      * the damage variables, which in turn give the damage growth terms of the
-     * fully consistent tangent (psstiff 0). See the hand-off note,
-     * "Algorithmic stiffness matrix for plane stress with damage".
+     * fully consistent tangent (psstiff 0).
      *
      * All of them are evaluated at the end of the step, and all are free of
      * GaussPoint so that they can be checked by finite differences.
