@@ -1,6 +1,6 @@
 con2dpm21.out
 CDPM2 (Concretedpm2) 1D uniaxial compression before the peak with two equal truss elements and the consistent tangent. Same response as con2dpm18, but with a free node, so that the tangent is used.
-NonLinearStatic nsteps 10 deltat 1. controllmode 1 rtolf 1.e-8 maxiter 300 manrmsteps 1 stiffMode 0 nmodules 1
+NonLinearStatic nsteps 10 deltat 1. controllmode 1 rtolf 1.e-8 maxiter 10 manrmsteps 1 stiffMode 0 nmodules 1
 errorcheck
 domain 1dTruss
 OutputManager tstep_all element_all

@@ -747,8 +747,8 @@ protected:
     /// If true, the tangent is computed numerically (central difference of the full plastic+damage response).
     bool numTangent = false;
 
-    /// Strain perturbation used for the numerical tangent.
-    double numTangentPert = 1.e-6;
+    /// Strain perturbation for the numerical tangent, relative to e0 = ft/E.
+    double numTangentPert = 1.e-4;
 
     /** Selects the plane stress algorithm, for comparative studies.
      * 0: dedicated plane-stress return mapping (default).

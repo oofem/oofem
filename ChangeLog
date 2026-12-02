@@ -1,3 +1,10 @@
+2026-12-02 Peter Grassl
+	* CDPM2: 3D and 1D with consistent tangent, 1D return, subincrementation, rate-dependent strength; new CDPM2F
+	* Changed results: default hp is 0.01 (before 0.5); 3D results change slightly (Ag/Bg as in the paper, subincrementation)
+	* Plane stress with sratetype > 0 now stops with an error; use oldps 1
+	* eratetype 2 is no longer available; use erateexp between 0 and 1
+	* numtangentpert is relative to ft/E (default 1e-4)
+
 2025-12-28 Borek Patzak <Borek.Patzak@fsv.cvut.cz>
 	* OOFEM 3.0 Released
     * Code base modernized (const, override, std shared pointers, )

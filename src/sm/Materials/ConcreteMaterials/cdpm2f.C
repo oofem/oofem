@@ -104,7 +104,7 @@ namespace oofem {
         //Default not available
         IR_GIVE_FIELD(ir, ef, _IFT_CDPM2F_Ef);
 
-        //Default 1 MPa. Must be entered because of the units.
+        //No default. Must be given because of the units.
         IR_GIVE_FIELD(ir, tau0, _IFT_CDPM2F_Tau0);
 
         //Default 0.015
@@ -288,7 +288,6 @@ namespace oofem {
         double matrixStress = 0.;
         double ftTemp = this->ft * ( 1. - this->yieldTolDamage );
 
-        //Chao, should this be vf or vf0 here?
         matrixStress = ( 1 - fp.vf ) * ftTemp * exp(-delta / this->wf);
 
         return matrixStress;
@@ -425,7 +424,8 @@ namespace oofem {
             residualMid = computeStressResidual(equivStrain, damageTwo, kappaOne, kappaTwo, le, fp);
 
             if ( ( residual * residualMid > 0 ) ) {
-                /* //Bisection method cannot find a solution. This can be the case, because the fibre law is too steep at tha start. If this is the reason, then damage is kept constant at this stage. */
+                // Bisection finds no solution if the fibre law is steep at the onset of cracking. Damage is then kept
+                // constant. The stress is still limited by the plasticity part, so this does not lead to an elastic overshoot.
                 return damageOld;
             }
 

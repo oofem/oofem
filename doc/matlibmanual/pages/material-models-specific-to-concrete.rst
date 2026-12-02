@@ -1808,8 +1808,8 @@ By default, two damage variables are used, i.e., the effective stress is transfo
    |                    |   (requires a non-symmetric solver)                                                          |
    |                    | - :param:`numtangent` compute the tangent stiffness numerically by central differences of    |
    |                    |   the full plastic-damage response, optional, default value 0                                |
-   |                    | - :param:`numtangentpert` strain perturbation used for the numerical tangent, optional,      |
-   |                    |   default value :math:`1 \times 10^{-6}`                                                     |
+   |                    | - :param:`numtangentpert` strain perturbation used for the numerical tangent, relative to    |
+   |                    |   :math:`f_{\rm t}/E`, optional, default value :math:`1 \times 10^{-4}`                      |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Supported modes    | 3dMat, PlaneStress, PlaneStrain, 1dMat                                                       |
    +--------------------+----------------------------------------------------------------------------------------------+

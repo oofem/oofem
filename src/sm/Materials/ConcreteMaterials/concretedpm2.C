@@ -3634,7 +3634,7 @@ ConcreteDPM2::compute3dNumericalTangent(GaussPoint *gp, TimeStep *tStep) const
     for ( int i = 1; i <= 6; i++ ) {
         strain.at(i) = s6.at(i);
     }
-    double dl = this->numTangentPert;
+    double dl = this->numTangentPert * this->e0;
 
     // All evaluations start at the subdivision depth of the residual evaluation, so that the last one
     // restores its state.
@@ -3674,7 +3674,7 @@ ConcreteDPM2::compute1dNumericalTangent(GaussPoint *gp, TimeStep *tStep) const
 {
     auto status = static_cast< ConcreteDPM2Status * >( giveStatus(gp) );
     double strain = status->giveTempStrainVector().at(1);
-    double dl = this->numTangentPert;
+    double dl = this->numTangentPert * this->e0;
 
     // All evaluations start at the subdivision depth of the residual evaluation, so that the last one
     // restores its state.
