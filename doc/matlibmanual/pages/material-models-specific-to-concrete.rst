@@ -1515,9 +1515,7 @@ where
 
 At the peak of the uniaxial compressive stress-strain curve, we have :math:`\bar{\sigma}_V=-f_c/3` and thus :math:`R_h=0`. Positive values of :math:`R_h` correspond to confined compression. Under compression with no confinement, :math:`x_h` is equal to :math:`B_h`, and under high confinement it is close to :math:`A_h`. Parameter :math:`C_h` controls the transition from :math:`B_h` to :math:`A_h` and if it is high, the transition occurs at higher compressive stresses. In this way, parameters :math:`A_h`, :math:`B_h` and :math:`C_h` can be used to tune up the sensitivity of the model to confining stresses. Parameter :math:`D_h` affects the behavior under combined tension and compression, or under uniaxial or multiaxial tension.
 
-Parameters :math:`E_h` and :math:`F_h` are not considered as independent.
-
-To ensure a smooth transition between cases with positive and negative :math:`R_h`, they need to be set to :math:`E_h=B_h-D_h` and :math:`F_h=(B_h-D_h)C_h/(A_h-B_h)`. Note that all these parameters are dimensionless. In [GraXenNys13]_ it was suggested to calibrate parameters :math:`A_h`, :math:`B_h`, :math:`C_h` and :math:`D_h` from the strains at peak stress under uniaxial tension, uniaxial compression and triaxial compression. Of course, four parameters cannot be uniquely determined from just three experimental values. It is desirable to use experimental data for triaxial compression at several levels of confinement. From the foregoing discussion of the role of individual parameters it follows that :math:`A_h` should be greater than :math:`B_h`, to obtain a positive effect of confinement on ductility, and parameter :math:`D_h` should be smaller than :math:`B_h`, to get a more brittle behavior in tension than in compression.
+Parameters :math:`E_h` and :math:`F_h` are not considered as independent. To ensure a smooth transition between cases with positive and negative :math:`R_h`, they need to be set to :math:`E_h=B_h-D_h` and :math:`F_h=(B_h-D_h)C_h/(A_h-B_h)`. Note that all these parameters are dimensionless. In [GraXenNys13]_ it was suggested to calibrate parameters :math:`A_h`, :math:`B_h`, :math:`C_h` and :math:`D_h` from the strains at peak stress under uniaxial tension, uniaxial compression and triaxial compression. Of course, four parameters cannot be uniquely determined from just three experimental values. It is desirable to use experimental data for triaxial compression at several levels of confinement. From the foregoing discussion of the role of individual parameters it follows that :math:`A_h` should be greater than :math:`B_h`, to obtain a positive effect of confinement on ductility, and parameter :math:`D_h` should be smaller than :math:`B_h`, to get a more brittle behavior in tension than in compression.
 
 The **flow rule** is postulated in the non-associated format (Equation :eq:`eq:flowRuleDPM`)
 with a plastic potential given by the same expression (Equation :eq:`eq:plasticPotential`)
@@ -1540,25 +1538,22 @@ Taking into account that :math:`\partial\bar{\sigma}_{\rm V}/\partial\bar{\bolds
 
 Since the flow rule is non-associative, the direction of the plastic flow is not normal to the yield surface. This is important for concrete since an associative flow rule would give an overestimated maximum stress for passive confinement.
 
-**Damage** is initiated when the equivalent strain reaches the threshold :math:`\varepsilon_{0} = f_{\rm t}/E`,
-which represents the limit elastic strain under uniaxial tension. 
-The evolution of damage variables depends
-on certain internal variables linked to the elastic and plastic strains
-computed using the plastic part of the model.
-
-The **tensile damage** variable :math:`\omega_t` is a function of three auxiliary internal variables, :math:`\kappa_{dt}`, :math:`\kappa_{dt1}`, and :math:`\kappa_{dt2}`.
-
-Variable :math:`\kappa_{dt}` is the maximum previously reached value of equivalent strain
+Now let us proceed to the **damage** part of the model. Damage is initiated when the equivalent strain
 
 .. math::
    :label: cdpm2:eps
 
    \tilde\varepsilon = \frac{\varepsilon_0m_0}{2}\left(\frac{\bar\rho r(\cos\bar\theta)}{\sqrt{6}f_c}+\frac{\bar\sigma_V}{f_c}\right) + \sqrt{\frac{\varepsilon_0^2m_0^2}{4}\left(\frac{\bar\rho r(\cos\bar\theta)}{\sqrt{6}f_c}+\frac{\bar\sigma_V}{f_c}\right)^2+\frac{3\varepsilon_0^2\bar\rho^2}{2f_c^2}}    
 
-where :math:`r` is the function of the Lode angle specified in :eq:`eq:rFunction` and :math:`m_0` is the friction parameter specified in :eq:`eq:frictionM`.
+reaches the threshold :math:`\varepsilon_{0} = f_{\rm t}/E`,
+which represents the limit elastic strain under uniaxial tension. Here, :math:`r` is the function of the Lode angle specified in :eq:`eq:rFunction` and :math:`m_0` is the friction parameter specified in :eq:`eq:frictionM`. Expression :eq:`cdpm2:eps` has been derived from the yield condition :math:`f_{\rm p} = 0` by setting :math:`q_{\rm {h1}}=1` and :math:`q_{\rm{h2}} = \tilde{\varepsilon}/\varepsilon_{0}`, which leads to a quadratic equation.
 
-Expression :eq:`cdpm2:eps` has been derived from the yield condition :math:`f_{\rm p} = 0` by setting :math:`q_{\rm {h1}}=1` and :math:`q_{\rm{h2}} = \tilde{\varepsilon}/\varepsilon_{0}`, which leads to a quadratic equation.
+The evolution of damage variables depends
+on certain internal variables linked to the elastic and plastic strains
+computed using the plastic part of the model.
 
+The **tensile damage** variable :math:`\omega_t` is a function of three auxiliary internal variables, :math:`\kappa_{dt}`, :math:`\kappa_{dt1}`, and :math:`\kappa_{dt2}`.
+Variable :math:`\kappa_{dt}` is the maximum previously reached value of equivalent strain :math:`\tilde\varepsilon`.
 Variables :math:`\kappa_{dt1}` and :math:`\kappa_{dt2}` are defined by the rate equations
 
 .. math::
