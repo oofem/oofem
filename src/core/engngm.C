@@ -589,7 +589,7 @@ EngngModel :: solveYourself()
 
     TimeStep *timeStep = this->giveCurrentStep();
     if ( timeStep ) {
-      smstep = timeStepController->giveMetaStepNumber(timeStep->giveTargetTime(), 1.e-6 * fabs(timeStep->giveTimeIncrement()) );
+      smstep = timeStepController->giveMetaStepNumber(timeStep->giveTargetTime(), giveTimeTolerance(timeStep->giveTimeIncrement()) );
     }
     
     
@@ -611,6 +611,7 @@ EngngModel :: solveYourself()
         double msFinalTime = activeMStep->giveFinalTime() - this->giveInitialTime();
         // tolerance for the rounding of the accumulated time
         double timeTol = 0.;
+        bool firstStepOfMetaStep = true;
         //
 
         do {
@@ -621,7 +622,12 @@ EngngModel :: solveYourself()
             this->giveNextStep();
             //hack for nlinear static - should be deleted when the time step controller is fully integrated
             this->giveCurrentStep()->setMetaStepNumber(imstep);
-            timeTol = 1.e-6 * fabs(this->giveCurrentStep()->giveTimeIncrement());
+            if ( firstStepOfMetaStep && imstep > smstep && this->giveCurrentStep()->giveNumber() != activeMStep->giveFirstStepNumber() ) {
+                OOFEM_WARNING("Meta step %d starts at step %d, but its step bounds start at %d",
+                              imstep, this->giveCurrentStep()->giveNumber(), activeMStep->giveFirstStepNumber() );
+            }
+            firstStepOfMetaStep = false;
+            timeTol = giveTimeTolerance(this->giveCurrentStep()->giveTimeIncrement());
 
             // renumber equations if necessary. Ensure to call forceEquationNumbering() for staggered problems
             if ( this->requiresEquationRenumbering( this->giveCurrentStep() ) ) {
@@ -2124,17 +2130,19 @@ EngngModel :: setMetaStepFinalTimes(double initialTime, bool firstStepAtInitialT
         };
 
         if ( mStep->isFinalTimeGiven() ) {
-            if ( i == this->giveNumberOfMetaSteps() ) {
-                break;
-            }
             // Same loop as in solveYourself: at least one step, until the final time is reached
             const double finalTime = mStep->giveFinalTime();
+            const int startStep = n;
             bool first;
             double dt;
             do {
                 first = ( n == firstStep );
                 dt = advance();
-            } while ( ( dt > 0. || first ) && time < finalTime - 1.e-6 * dt );
+            } while ( ( dt > 0. || first ) && time < finalTime - giveTimeTolerance(dt) );
+            if ( fabs(time - finalTime) > giveTimeTolerance(dt) ) {
+                OOFEM_ERROR("Meta step %d: the steps end at t = %e instead of finalt = %e. finalt must be reached exactly by the time increments.", i, time, finalTime);
+            }
+            mStep->setNumberOfSteps(n - startStep);
         } else if ( mStep->giveNumberOfSteps() > 0 ) {
             for ( int k = 0; k < mStep->giveNumberOfSteps(); k++ ) {
                 advance();
@@ -2143,6 +2151,12 @@ EngngModel :: setMetaStepFinalTimes(double initialTime, bool firstStepAtInitialT
         } else {
             time = mStep->giveFinalTime();
         }
+    }
+
+    // Step bounds from the numbers of steps
+    int istep = firstStep;
+    for ( int i = 1; i <= this->giveNumberOfMetaSteps(); i++ ) {
+        istep = this->giveMetaStep(i)->setStepBounds(istep);
     }
 }
 

@@ -36,6 +36,7 @@
 #define engngm_h
 
 #include "oofemenv.h"
+#include <cmath>
 #include "inputrecord.h"
 #include "intarray.h"
 #include "fieldmanager.h"
@@ -1120,13 +1121,20 @@ protected:
      * Sets the final times of the meta steps to the times of their last steps, accumulated in the
      * same order as the steps are created. A final time given in the input is kept, and the next meta
      * step continues from the step at which the meta step ends. Without nsteps, the final time set
-     * by the meta step is kept.
+     * by the meta step is kept. For a given final time, the number of steps is set, and the analysis
+     * stops with an error if the steps do not end at the final time. The step bounds of all meta
+     * steps are then updated.
      * @param initialTime Time at the start of the analysis.
      * @param firstStepAtInitialTime True if the first step is at the initial time, false if it is one increment later.
      * @param timeIncrement Time increment of a step, given the meta step and the step number.
      */
     void setMetaStepFinalTimes(double initialTime, bool firstStepAtInitialTime,
                                const std::function< double(MetaStep &, int) > &timeIncrement);
+
+public:
+    /// Tolerance for comparing accumulated times with a final time, for a step with increment dt.
+    static double giveTimeTolerance(double dt) { return 1.e-6 * fabs(dt); }
+protected:
 
 public:
     /**
