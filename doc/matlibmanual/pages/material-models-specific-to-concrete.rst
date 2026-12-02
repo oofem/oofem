@@ -1677,7 +1677,7 @@ from which :math:`\varepsilon_{\rm i}` can be evaluated iteratively if the total
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
    | :math:`q_{h0}`           | kinit            | \-   | 0.3             | initial value of hardening variable :math:`q_{h1}`, eq. :eq:`eq:hardeningLawOne`       |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
-   | :math:`H_p`              | hp               | \-   | 0.01            | hardening modulus (for the last stage, eq.~(:eq:`eq:hardeningLawTwo`))                 |
+   | :math:`H_p`              | hp               | \-   | 0.01            | hardening modulus (for the last stage, eq. :eq:`eq:hardeningLawTwo`)                   |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
    | :math:`D_f`              | dilation         | \-   | 0.85            | dilation factor, eq. :eq:`cdpm2:betac`                                                 |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
@@ -1691,7 +1691,7 @@ from which :math:`\varepsilon_{\rm i}` can be evaluated iteratively if the total
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
    | :math:`A_s`              | Asoft            | \-   | 15              | softening parameter, eq. :eq:`eq:xs`                                                   |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
-   | :math:`B_s`              | Bsoft            | \-   | 1               | exponent of :math:`R_{\rm s}` in eq. :eq:`eq:xs`                                       |
+   | :math:`B_s`              | Bsoft            | \-   | 1               | exponent of :math:`R_{\rm s}` in eq. :eq:`eq:xs2`                                      |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
    | :math:`\varepsilon_{fc}` | efc              | \-   | :math:`10^{-4}` | softening parameter for compression, eq. :eq:`cdpm2:sigma`                             |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
@@ -1743,6 +1743,7 @@ By default, two damage variables are used, i.e., the effective stress is transfo
 
 .. table:: CDPM2 -- summary
    :name: cdpm2_table
+   :class: longtable
    :widths: 20 94
 
    +--------------------+----------------------------------------------------------------------------------------------+
@@ -1821,12 +1822,12 @@ By default, two damage variables are used, i.e., the effective stress is transfo
    |                    |   the full plastic-damage response, optional, default value 0                                |
    |                    | - :param:`numtangentpert` strain perturbation used for the numerical tangent, relative to    |
    |                    |   :math:`f_{\rm t}/E`, optional, default value :math:`1 \times 10^{-4}`                      |
-   |                    | - :param:`oldps`, :param:`psreturn`, :param:`pssubcontrol`, :param:`psstats`,                |
-   |                    |   :param:`psstiff`, :param:`pstangentlevel`, :param:`psstiffmaxit` options of the            |
-   |                    |   plane-stress algorithm, all optional and all with the default value 0, except              |
-   |                    |   :em:`pstangentlevel`, whose default is 10. They select the implementation and tune the     |
-   |                    |   stress return and the stiffness; they are described in the text following this table and   |
-   |                    |   are ignored in the other material modes                                                    |
+   +--------------------+----------------------------------------------------------------------------------------------+
+   | Plane-stress       | - :param:`oldps`, :param:`psreturn`, :param:`pssubcontrol`, :param:`psstats`,                |
+   | options            |   :param:`psstiff`, :param:`pstangentlevel`, :param:`psstiffmaxit`, all optional and all     |
+   |                    |   with the default value 0, except :em:`pstangentlevel`, whose default is 10. They select    |
+   |                    |   the implementation and tune the stress return and the stiffness, and are ignored in the    |
+   |                    |   other material modes. Described in the text following this table                           |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Supported modes    | 3dMat, PlaneStress, PlaneStrain, 1dMat                                                       |
    +--------------------+----------------------------------------------------------------------------------------------+
@@ -1919,9 +1920,9 @@ Which matrix a tangent-stiffness request returns is selected by the optional par
 - :em:`psstiff` 1: the algorithmic tangent of the plastic return alone, with no influence of damage. This is the behaviour of earlier versions.
 - :em:`psstiff` 2: the tangent of the nominal stress with the damage variables held fixed, so that plastic yielding and the tension/compression split are differentiated but :math:`\partial\omega/\partial\boldsymbol\varepsilon` is dropped. Because exactly one term is missing, it measures how much the damage growth contributes, and it is the stepping stone to :em:`psstiff` 0.
 
-For :em:`damflag` 0 the nominal stress is the effective stress, so :em:`psstiff` 2 coincides with 1; for :em:`damflag` 3 the nominal stress is :math:`(1-\omega_{\rm t})` times the effective one and the frozen-damage tangent is that same multiple of the algorithmic tangent. For :em:`damflag` 1 the nominal stress is built from the tension and compression parts of the effective stress, and the frozen-damage tangent is :math:`\mathbf{P}_\omega\bD_{\rm ep}`, where :math:`\mathbf{P}_\omega` is the derivative of the nominal stress with respect to the effective stress at fixed damage. Each principal effective stress is reduced by the damage variable that belongs to its sign, and the rotation of the principal axes contributes an additional term, so :math:`\mathbf{P}_\omega` is a multiple of the unit matrix only when both principal stresses have the same sign. Since only the current values of the damage variables enter, this term can be formed even when the strain increment has been subdivided, using the algorithmic tangent delivered by the recursion. For :em:`damflag` 2 the scalar reduction factor depends on the type of stress through :math:`\alpha_{\rm c}`, which is a function of the principal stresses, so its frozen-damage tangent needs the derivative of :math:`\alpha_{\rm c}` as well; that combination is not implemented yet and is refused with a message saying so. The damage variables are capped slightly below one, and at an integration point marked for deletion the elastic matrix is returned unmodified, so that the transfer of zero stress cannot singularize the global matrix.
+For :em:`damflag` 0 the nominal stress is the effective stress, so :em:`psstiff` 2 coincides with 1; for :em:`damflag` 3 the nominal stress is :math:`(1-\omega_{\rm t})` times the effective one and the frozen-damage tangent is that same multiple of the algorithmic tangent. For :em:`damflag` 1 the nominal stress is built from the tension and compression parts of the effective stress, and the frozen-damage tangent is :math:`\mathbf{P}_\omega\mD_{\rm ep}`, where :math:`\mathbf{P}_\omega` is the derivative of the nominal stress with respect to the effective stress at fixed damage. Each principal effective stress is reduced by the damage variable that belongs to its sign, and the rotation of the principal axes contributes an additional term, so :math:`\mathbf{P}_\omega` is a multiple of the unit matrix only when both principal stresses have the same sign. Since only the current values of the damage variables enter, this term can be formed even when the strain increment has been subdivided, using the algorithmic tangent delivered by the recursion. For :em:`damflag` 2 the scalar reduction factor depends on the type of stress through :math:`\alpha_{\rm c}`, which is a function of the principal stresses, so its frozen-damage tangent needs the derivative of :math:`\alpha_{\rm c}` as well; that combination is not implemented yet and is refused with a message saying so. The damage variables are capped slightly below one, and at an integration point marked for deletion the elastic matrix is returned unmodified, so that the transfer of zero stress cannot singularize the global matrix.
 
-Secant-stiffness requests (:em:`stiffmode` 1) return :math:`\mathbf{P}_\omega\bD_{\rm e}`, which is what the algorithmic stiffness reduces to for elastic unloading. For :em:`damflag` 0 and 3 this is the elastic matrix and the elastic matrix times :math:`1-\omega_{\rm t}`, as before; for :em:`damflag` 1 it is a genuine matrix rather than a scalar multiple of the elastic stiffness. For :em:`damflag` 2 the scalar factor of the stress formula is still used, consistently with the limitation of :em:`psstiff` 2 for that variant.
+Secant-stiffness requests (:em:`stiffmode` 1) return :math:`\mathbf{P}_\omega\mD_{\rm e}`, which is what the algorithmic stiffness reduces to for elastic unloading. For :em:`damflag` 0 and 3 this is the elastic matrix and the elastic matrix times :math:`1-\omega_{\rm t}`, as before; for :em:`damflag` 1 it is a genuine matrix rather than a scalar multiple of the elastic stiffness. For :em:`damflag` 2 the scalar factor of the stress formula is still used, consistently with the limitation of :em:`psstiff` 2 for that variant.
 
 The consistent tangent of :em:`psstiff` 0 is not unique where the stress evaluation switches regime, and the global iteration can then oscillate between the two sides instead of converging. The remedy for a step that does not converge is normally the step-length reduction of the solver, not a change of the matrix, which is why no limit is imposed by default. The optional parameter :em:`psstiffmaxit` nevertheless lets the material give up on its own: once an integration point has been asked for a tangent more than :em:`psstiffmaxit` times within one step, it returns the frozen-damage tangent instead, which is continuous and positive definite. The counter is kept per integration point and restarts at every step. The default value 0 switches the mechanism off, so that the consistent tangent is delivered however many times it is requested.
 
