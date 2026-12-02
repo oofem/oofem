@@ -103,8 +103,9 @@ allows modelling, for example, yielding reinforcement bars in 2d. The generalise
 strains are the axial strain, the shear strain and the curvature at point :math:`C`,
 and the corresponding generalised stresses are the normal force :math:`N`, the shear
 force :math:`V` and the bending moment :math:`M_z`. The element has a single
-integration point, so the bending moment is constant within each element and
-several elements per member are needed where yielding is expected.
+integration point, so the bending moment is constant within each element. One element
+per member is too stiff in bending, and the collapse load converges only linearly
+with the element size. Use at least 4 elements for members in bending.
 
 The shear area is :param:`shearareay` if given, otherwise :param:`shearcoeff` times the
 area used by the element, with the default coefficient 0.9 for the circular section.
