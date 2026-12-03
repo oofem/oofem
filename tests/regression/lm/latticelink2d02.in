@@ -1,0 +1,26 @@
+latticelink2d02.out
+Single latticelink2d (elastic latticeslip) at 30 degrees with a rigid arm from node 1 to node 2. Node 2 fixed, node 1 loaded. a2 is not given, so it must be equal to a1.
+LinearStatic nsteps 1 nmodules 1
+errorcheck
+domain 2dlattice
+OutputManager tstep_all dofman_all element_all
+ndofman 2 nelem 1 ncrosssect 1 nmat 1 nbc 2 nic 0 nltf 1 nset 2
+node 1 coords 2 0.0 0.0
+node 2 coords 2 0.03 0.04
+#
+latticelink2d 1 nodes 2 1 2 crossSect 1 mat 1 length 0.1 diameter 0.01 dirvector 2 0.8660254037844387 0.5
+#
+latticecs 1 material 1
+latticeslip 1 talpha 0. d 0. e 30.e9 type 0 t0 1.e20 a1 100.
+BoundaryCondition 1 loadTimeFunction 1 dofs 3 1 2 6 values 3 0. 0. 0. set 1
+NodalLoad 2 loadTimeFunction 1 dofs 3 1 2 6 components 3 4.e6 3.e6 2.e6 set 2
+ConstantFunction 1 f(t) 1.
+Set 1 nodes 1 2
+Set 2 nodes 1 1
+#
+# K u = F with K = pi d L B^T D B; jump = u2 - (u1 + theta1 x r) in the bar system, r = (0.03, 0.04)
+#%BEGIN_CHECK% tolerance 1.e-10
+#NODE tStep 1 number 1 dof 1 unknown d value 4.559126742832e-02
+#NODE tStep 1 number 1 dof 2 unknown d value 2.638374410351e-02
+#NODE tStep 1 number 1 dof 6 unknown d value 2.196338214668e-04
+#%END_CHECK%

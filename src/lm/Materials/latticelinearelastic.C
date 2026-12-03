@@ -316,13 +316,19 @@ LatticeLinearElastic :: give2dLatticeStiffnessMatrix(MatResponseMode rmode, Gaus
   //Needed to make sure that status exists before random values are requested for elastic stiffness. Problem is that gp->giveMaterialStatus does not check if status exist already
   this->giveStatus(gp);
 
+  //Reduce Young's modulus based on temperature
+  double reductionFactor = 1.;
+  if ( this->tCrit != 0. ) {
+    reductionFactor = computeTemperatureReductionFactor(gp, atTime, VM_Total);
+  }
+
   FloatArrayF< 3 >d = {
         1.,
         this->alphaOne, // shear
         this->alphaTwo, // bending
     };
 
-    return diag(d * this->give(eNormal_ID, gp) * this->eNormalMean);
+    return diag(d * this->give(eNormal_ID, gp) * this->eNormalMean * reductionFactor);
 }
 
 

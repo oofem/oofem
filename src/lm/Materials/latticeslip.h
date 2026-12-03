@@ -97,27 +97,8 @@ class LatticeSlip : public LatticeLinearElastic
 {
 protected:
 
-    ///Normal modulus
-    double eNormal = 0.;
-
-    ///Ratio of shear and normal modulus
-    double alphaOne = 0.;
-
-    ///Ratio of torsion and normal modulus
-    double alphaTwo = 0.;
-
     ///Strength for slip component
     double tauMax = 0.;
-
-    /// coefficient variation of the Gaussian distribution
-    double coefficientOfVariation = 0.;
-
-    /// flag which chooses between no distribution (0) and Gaussian distribution (1)
-    double localRandomType = 0.;
-
-    double cAlpha = 0.;
-
-    double tAlphaMean = 0.;
 
     double type = 0.;
 
