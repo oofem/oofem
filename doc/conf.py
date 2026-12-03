@@ -33,7 +33,7 @@ author = 'Bořek Patzák &al.'
 MANUALS = ['usermanual', 'oofemInput', 'theorymanual2', 'developerGuide',
            'python', 'extractorInput', 'elementlibmanual', 'matlibmanual']
 
-_extensions, oofem_math_macros, _excludes = collect(MANUALS)
+_extensions, oofem_math_macros, _excludes, suppress_warnings = collect(MANUALS)
 
 extensions = ['myst_parser'] + [e for e in _extensions if e != 'myst_parser']
 myst_enable_extensions=['attrs_inline','linkify','colon_fence']

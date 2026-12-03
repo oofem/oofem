@@ -47,6 +47,16 @@ exclude_patterns = [
 # ":numref:" is used throughout to reference tables and figures by number.
 numfig = True
 
+# The References section of material-models-for-lattice-transport-elements.rst
+# is the bibliography of the whole manual, carried over from the LaTeX
+# sources, so some entries are not cited from any page ("Citation [x] is not
+# referenced").  In the combined site the same references also appear in the
+# element library manual ("duplicate citation").  Neither is an error worth
+# failing the build for; a citation that is used but not defined is still
+# reported, as an unknown target.  The combined site picks this up too (see
+# _ext/oofemcombined.py).
+suppress_warnings = ['ref.citation']
+
 # Math macros of this manual, inherited from matlibmanual.tex.  The shared ones
 # (\mbf, \del, \der, \pard) come from oofemmath; declared here are the
 # ones specific to this manual.  oofemmath feeds them to MathJax for the
