@@ -38,7 +38,7 @@ forming the governing equation(s) for each solution step,
 usually by summing up the contributions from individual elements and
 nodes. The underlying discrete problem is subsequently solved by suitable instance of `NumericalMethod` class, 
 that can take advantage of efficient sparse store for characteristic matrices, represented here by `SparseMtrx` class.
-This part is described in detail in `ProblemFrame`_.
+This part is described in detail in :ref:`ProblemFrame`.
 
 Class `Element`, is an abstraction of a finite element. Element manages its DofManagers (nodes), and has its cros section and material models defined by `CrossSection` and `Material` class instances.
 Element manages its Integration rules composed of individual integration points and can also have its internal DOFs.

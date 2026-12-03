@@ -24,7 +24,7 @@ The called function performs resize and fills up
 the return parameter(s). This is motivated by aim to avoid memory
 allocation/de-allocation problems. The programer should always avoid to
 return pointers to newly allocated arrays or matrices. 
-See section `Coding Standards`_ for
+See section :ref:`CodingStandards` for
 details.
 
 Solution steps

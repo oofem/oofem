@@ -1,0 +1,14 @@
+# Python packages needed to build the OOFEM manuals in HTML (see README, [2]).
+#
+#   pip install -r requirements.txt
+#
+# The CI documentation check (.github/workflows/docs.yml) installs exactly
+# this list, so a manual that needs another package must add it here.
+sphinx
+# Markdown pages of the input manual and of the top-level index.
+myst-parser
+# MyST's "linkify" extension, enabled for the combined site in doc/conf.py.
+linkify-it-py
+# sphinxcontrib-tikz (TikZ figures of the element library manual) is optional:
+# without it the build succeeds and shows the TikZ source instead.  It also
+# needs LaTeX and pdf2svg, so it is not listed here.

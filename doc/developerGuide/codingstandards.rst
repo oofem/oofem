@@ -1,3 +1,5 @@
+.. _CodingStandards:
+
 Coding Standards
 ================
 
