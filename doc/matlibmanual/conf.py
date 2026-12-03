@@ -27,7 +27,10 @@ release = '3.0'
 # \descitem, ...).
 sys.path.insert(0, os.path.abspath(os.path.join('..', '_ext')))
 
-extensions = ['oofemroles', 'sphinx_simplepdf', 'oofemmath', 'oofemlatex']
+# sphinx_simplepdf is deliberately not listed: no build uses it (the simplepdf
+# target in the Makefile is commented out), and listing it would make the
+# manual fail to build wherever the package is not installed.
+extensions = ['oofemroles', 'oofemmath', 'oofemlatex']
 
 # The source directory also holds the LaTeX sources and the latex2html output,
 # so keep the builder away from everything that is not part of this manual.
