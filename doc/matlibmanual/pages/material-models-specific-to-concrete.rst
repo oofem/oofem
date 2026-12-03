@@ -410,7 +410,7 @@ where :math:`h` is the relative pore humidity, :math:`T` is the absolute tempera
 
 in which :math:`k_{Tm}` [-] and :math:`k_{Tc}` [-] are new parameters and :math:`T_{\max}` is the maximum temperature attained in the previous history of the material point.
 
-Equation (:eq:`eq:mps_viscosity`) differs from the one presented in the original work; it replaces the differential equation for microprestress, which is not used here. The evolution of viscosity can be captured directly, without the need for microprestress. What matters is only the relative humidity and temperature and their rates. Parameters :math:`c_0` and :math:`k_1` of the original MPS theory are replaced by :math:`\mu_S = c_0 T_0^{p-1} k_1^{p-1} q_4 (p-1)^p`. The initial value of viscosity is defined as :math:`\eta(t_0) = t_0/q_4`, where :math:`t_0` is age of concrete at the onset drying or when the temperature starts changing, in the present implementation it is set :math:`relMatAge` which corresponds to the material age when the material is cast.
+Equation :eq:`eq:mps_viscosity` differs from the one presented in the original work; it replaces the differential equation for microprestress, which is not used here. The evolution of viscosity can be captured directly, without the need for microprestress. What matters is only the relative humidity and temperature and their rates. Parameters :math:`c_0` and :math:`k_1` of the original MPS theory are replaced by :math:`\mu_S = c_0 T_0^{p-1} k_1^{p-1} q_4 (p-1)^p`. The initial value of viscosity is defined as :math:`\eta(t_0) = t_0/q_4`, where :math:`t_0` is age of concrete at the onset drying or when the temperature starts changing, in the present implementation it is set :math:`relMatAge` which corresponds to the material age when the material is cast.
 
 As mentioned above, under variable humidity and temperature conditions the physical time :math:`t` in function :math:`v(t)` describing evolution of the solidified volume is replaced by the equivalent time :math:`t_e`. In a similar spirit, :math:`t` is replaced by the solidification time :math:`t_s` in the equation describing creep of the solidifying constituent, and by the reduced time :math:`t_r` in equation :math:`\frac{d \varepsilon_f}{d t_r} = \sigma / \eta(t)` relating the flow strain rate to the stress.
 
@@ -784,7 +784,7 @@ parameters :math:`q_i` estimated from composition.
    |                    | - :param:`alpha_as` and :param:`eps_cas0` control the ultimate value of autogenous shrinkage |
    |                    |   according to *fib* Model Code 2010; this ultimate value can be provided either directly    |
    |                    |   via :param:`eps_cas0` (negative value for contraction) or using :param:`alpha_as`, see     |
-   |                    |   equation (:eq:`eq:auto_ultimate_fib`)                                                      |
+   |                    |   equation :eq:`eq:auto_ultimate_fib`                                                        |
    |                    | - :param:`b4_eps_au_infty`, :param:`b4_tau_au`, :param:`b4_alpha`, :param:`b4_r_t`,          |
    |                    |   :param:`b4_cem_type` control the evolution and the ultimate value of autogenous shrinkage  |
    |                    |   according to model B4; all parameters are predicted from composition if the                |
@@ -1020,7 +1020,7 @@ The model description and parameters are summarized in :numref:`mps_dam_table`.
 
    +--------------------+----------------------------------------------------------------------------------------------+
    | Description        | MPS damage model for concrete creep with cracking                                            |
-   |                    | **(additionaly all parameters from Table :numref:`mps_table`)**                              |
+   |                    | **(additionaly all parameters from :numref:`mps_table`)**                                    |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Record Format      | :descitem:`MPSDamMat` :optelemparam:`ft{rn}` :optelemparam:`gf{rn}`                          |
    |                    | :optelemstring:`timeDepFracturing` :optelemparam:`fib_s{rn}` :optelemparam:`ft28{rn}`        |
@@ -1160,7 +1160,7 @@ do not coincide and, therefore, the direction of the plastic flow :math:`\partia
 
 where :math:`A_{\rm g}` and :math:`B_{\rm g}` are model parameters that are determined from certain assumptions on the plastic flow in uniaxial tension and compression.
 
-The dimensionless variable :math:`q_{\rm h}` that appears in the yield function (:eq:`eq:yieldSurface`) is a function of the hardening variable :math:`\kappa_{\rm p}`. It controls the size and shape of the yield surface and, thereby, of the elastic domain. The **hardening law** is given by
+The dimensionless variable :math:`q_{\rm h}` that appears in the yield function :eq:`eq:yieldSurface` is a function of the hardening variable :math:`\kappa_{\rm p}`. It controls the size and shape of the yield surface and, thereby, of the elastic domain. The **hardening law** is given by
 
 .. math::
    :label: eq:hardeningLaw
@@ -1173,7 +1173,7 @@ The dimensionless variable :math:`q_{\rm h}` that appears in the yield function 
 
 The initial inclination of the hardening curve (at :math:`\kappa_{\rm p}=0`) is positive and finite, and the inclination at peak (i.e., at :math:`\kappa_{\rm p} = 1`) is zero.
 
-The evolution law for the hardening variable, (In the original paper [GraJir]_, equation (:numref:)eq:dotkappap`) was written with :math:`\cos^2\bar{\theta}` instead of :math:`(2\cos\bar{\theta})^2`, but all the results presented in that paper were computed with OOFEM using an implementation based on (:eq:`eq:dotkappap`).`, is given by:
+The evolution law for the hardening variable, (In the original paper [GraJir]_, equation (:numref:)eq:dotkappap`) was written with :math:`\cos^2\bar{\theta}` instead of :math:`(2\cos\bar{\theta})^2`, but all the results presented in that paper were computed with OOFEM using an implementation based on :eq:`eq:dotkappap`.`, is given by:
 
 .. math::
    :label: eq:dotkappap
@@ -1209,7 +1209,7 @@ Model parameters :math:`A_{\rm h}, B_{\rm h}, C_{\rm h}` and :math:`D_{\rm h}` a
    \\
    F_{\rm h} &= \frac{\left(B_{\rm h} -D_{\rm h}\right)C_{\rm h}}{B_{\rm h} - A_{\rm h}}
 
-are determined from the conditions of a smooth transition between the two parts of equation (:eq:`eq:hardeningMeasure`) at :math:`R_{\rm h} = 0`.
+are determined from the conditions of a smooth transition between the two parts of equation :eq:`eq:hardeningMeasure` at :math:`R_{\rm h} = 0`.
 
 For the present model, the *evolution of damage* starts after full saturation of plastic hardening, i.e., at :math:`\kappa_{\rm p}=1`. This greatly facilitates calibration of model parameters, because the strength envelope is fully controlled by the plastic part of the model and damage affects only the softening behavior.
 
@@ -1242,7 +1242,7 @@ is a softening ductility measure. Parameter :math:`A_{\rm s}` is determined from
 
    \dot{\varepsilon}_{\rm pV}^{-} = \displaystyle{\sum_{I = 1}^3 \langle-\dot{\varepsilon}_{\rm{p}I}\rangle}
 
-and the total volumetric plastic strain rate :math:`\dot{\varepsilon}_{\rm {pV}}`. This ratio depends only on the flow direction :math:`\partial g_{\rm p}/\partial\bar{\vsig}`, and thus :math:`R_{\rm s}` can be shown to be a unique function of the volumetric effective stress. In (:eq:`eq:xs`), :math:`\dot{\varepsilon}_{\rm{p}I}` are the principal components of the rate of plastic strains and :math:`\left<\cdot\right>` denotes the McAuley brackets (positive-part operator).
+and the total volumetric plastic strain rate :math:`\dot{\varepsilon}_{\rm {pV}}`. This ratio depends only on the flow direction :math:`\partial g_{\rm p}/\partial\bar{\vsig}`, and thus :math:`R_{\rm s}` can be shown to be a unique function of the volumetric effective stress. In :eq:`eq:xs`, :math:`\dot{\varepsilon}_{\rm{p}I}` are the principal components of the rate of plastic strains and :math:`\left<\cdot\right>` denotes the McAuley brackets (positive-part operator).
 
 For uniaxial tension, for instance, all three principal plastic strain rates are nonnegative, and so :math:`\dot{\varepsilon}_{\rm pV}^{-} =0`, :math:`R_{\rm s}=0` and :math:`x_{\rm s}=1`. This means that under uniaxial tensile loading we have :math:`\kappa_{\rm d}=\kappa_{\rm p}-1`. On the other hand, under compressive stress states the negative principal plastic strain rates lead to a ductility measure :math:`x_{\rm s}` greater than one and the evolution of damage is slowed down. It should be emphasized that the flow rule for this specific model is constructed such that the volumetric part of plastic strain rate at the ultimate yield surface cannot be negative.
 
@@ -1267,22 +1267,22 @@ For uniaxial tension, for instance, all three principal plastic strain rates are
    |                    | - :param:`ft` uniaxial tensile strength :math:`f_t`                                          |
    |                    | - :param:`fc` uniaxial compressive strength                                                  |
    |                    | - :param:`wf` parameter :math:`w_f` that controls the slope of the softening branch (serves  |
-   |                    |   for the evaluation of :math:`\eps_f=w_f/h` to be used in (:eq:`eq:damageLaw`))             |
+   |                    |   for the evaluation of :math:`\eps_f=w_f/h` to be used in :eq:`eq:damageLaw`)               |
    |                    | - :param:`Gf` fracture energy, can be specified instead of wf, it is converted to            |
    |                    |   :math:`w_f=G_f/f_t`                                                                        |
-   |                    | - :param:`ecc` eccentricity parameter :math:`e` from (:eq:`bf103`), optional, default        |
+   |                    | - :param:`ecc` eccentricity parameter :math:`e` from :eq:`bf103`, optional, default          |
    |                    |   value 0.525                                                                                |
-   |                    | - :param:`kinit` parameter :math:`{\qh}_0` from (:eq:`eq:hardeningLaw`), optional,           |
+   |                    | - :param:`kinit` parameter :math:`{\qh}_0` from :eq:`eq:hardeningLaw`, optional,             |
    |                    |   default value 0.1                                                                          |
-   |                    | - :param:`Ahard` parameter :math:`A_{\rm h}` from (:eq:`eq:hardeningMeasure`), optional,     |
+   |                    | - :param:`Ahard` parameter :math:`A_{\rm h}` from :eq:`eq:hardeningMeasure`, optional,       |
    |                    |   default value 0.08                                                                         |
-   |                    | - :param:`Bhard` parameter :math:`B_{\rm h}` from (:eq:`eq:hardeningMeasure`), optional,     |
+   |                    | - :param:`Bhard` parameter :math:`B_{\rm h}` from :eq:`eq:hardeningMeasure`, optional,       |
    |                    |   default value 0.003                                                                        |
-   |                    | - :param:`Chard` parameter :math:`C_{\rm h}` from (:eq:`eq:hardeningMeasure`), optional,     |
+   |                    | - :param:`Chard` parameter :math:`C_{\rm h}` from :eq:`eq:hardeningMeasure`, optional,       |
    |                    |   default value 2                                                                            |
-   |                    | - :param:`Dhard` parameter :math:`D_{\rm h}` from (:eq:`eq:hardeningMeasure`), optional,     |
+   |                    | - :param:`Dhard` parameter :math:`D_{\rm h}` from :eq:`eq:hardeningMeasure`, optional,       |
    |                    |   default value :math:`10^{-6}`                                                              |
-   |                    | - :param:`Asoft` parameter :math:`A_{\rm s}` from (:eq:`eq:damageDuctility`), optional,      |
+   |                    | - :param:`Asoft` parameter :math:`A_{\rm s}` from :eq:`eq:damageDuctility`, optional,        |
    |                    |   default value 15                                                                           |
    |                    | - :param:`helem` element size :math:`h`, optional (if not specified, the actual element size |
    |                    |   is used)                                                                                   |
@@ -1313,7 +1313,7 @@ The relation between the damage variable :math:`\omega` and the internal variabl
    \omega = 
    1-\exp\left(-\kappa_{\rm d}/\varepsilon_f\right) 
 
-where :math:`\varepsilon_f` is a parameter that controls the slope of the softening curve. In fact, equation (:eq:`eq:damageLaw`) is used by the nonlocal version
+where :math:`\varepsilon_f` is a parameter that controls the slope of the softening curve. In fact, equation :eq:`eq:damageLaw` is used by the nonlocal version
 of the damage-plastic model, with :math:`\kappa_{\rm d}` replaced by its weighted
 spatial average (not yet available in the public version of OOFEM).
 For the local model, it is necessary to adjust softening according
@@ -1345,7 +1345,7 @@ Denoting the effective element size as :math:`h`, we can write
 
    w = h(\kappa_{\rm d}+\omega f_t/E)
 
-and substituting this into (:eq:`eq:damageLaw2`), we obtain a nonlinear
+and substituting this into :eq:`eq:damageLaw2`, we obtain a nonlinear
 equation
 
 .. math::
@@ -1360,7 +1360,7 @@ the direction of the maximum principal strain at the onset of cracking,
 and afterwards it is held fixed. The evaluation of :math:`\omega` from
 :math:`\kappa_{\rm d}` is no longer explicit, but the resulting load-displacement curve
 of a bar under uniaxial tension is totally independent of the mesh size.
-A simpler approach would be to use (:eq:`eq:damageLaw`) with 
+A simpler approach would be to use :eq:`eq:damageLaw` with 
 :math:`\varepsilon_f = w_f/h`, but then the scaling would not be perfect and
 the shape of the load-displacement curve (and also the dissipated energy)
 would slightly depend on the mesh size. With the present approach,
@@ -1372,9 +1372,9 @@ or the fracture energy :math:`G_f`. If both are specified, :math:`w_f` is used a
 
 The onset of damage corresponds to the peak of the stress-strain diagram under proportional loading, when the ratios of the stress components are fixed. This is the case, e.g., for uniaxial tension, uniaxial compression, or shear under free expansion of the material (with zero normal stresses). However, for shear under confinement, the shear stress can rise even after the onset of damage, due to increasing hydrostatic pressure, which increases the mobilized friction. It has been observed that the standard approach leads to strong sensitivity of the peak shear stress to the element size. To reduce this pathological effect, a modified approach has been implemented. The second-order work (product of stress increment and strain increment) is checked after each step, and the element-size dependent adjustment of the damage law is applied only after the second-order work becomes negative. Up to this stage, the damage law corresponds to a fixed reference element size, which is independent of the actual size of the element. This size is set by the optional parameter :param:`href`. If this parameter is not specified, the standard approach is used. For testing purposes, one can also specify the actual element size, :param:`helem`, as a “material property”. If this parameter is not specified, the element size is computed for each element separately and represents its actual size.
 
-The damage-plastic model contains 15 parameters, but only 6 of them need to be actually calibrated for different concrete types, namely Young's modulus :math:`E`, Poisson's ratio :math:`\nu`, tensile strength :math:`f_{\rm t}`, compressive strength :math:`f_{\rm c}`, parameter :math:`w_f` (or fracture energy :math:`G_f`), and parameter :math:`A_{\rm s}` in the ductility measure (:eq:`eq:damageDuctility`) of the damage model. The remaining parameters can be set to their default values specified in [GraJir]_.
+The damage-plastic model contains 15 parameters, but only 6 of them need to be actually calibrated for different concrete types, namely Young's modulus :math:`E`, Poisson's ratio :math:`\nu`, tensile strength :math:`f_{\rm t}`, compressive strength :math:`f_{\rm c}`, parameter :math:`w_f` (or fracture energy :math:`G_f`), and parameter :math:`A_{\rm s}` in the ductility measure :eq:`eq:damageDuctility` of the damage model. The remaining parameters can be set to their default values specified in [GraJir]_.
 
-The model parameters are summarized in :numref:`dpm_table`. Note that it is possible to specify the “size” of finite element, :math:`h`, which (if specified) replaces the actual element size in (:eq:`eq:damageLaw4`). The usual approach is to consider :math:`h` as the actual element size (evaluated automatically by OOFEM), in which case the optional parameter :math:`h` is missing (or is set to 0., which has the same effect in the code). However, for various studies of mesh sensitivity, it is useful to have the option of specifying :math:`h` as an input “material” value.
+The model parameters are summarized in :numref:`dpm_table`. Note that it is possible to specify the “size” of finite element, :math:`h`, which (if specified) replaces the actual element size in :eq:`eq:damageLaw4`. The usual approach is to consider :math:`h` as the actual element size (evaluated automatically by OOFEM), in which case the optional parameter :math:`h` is missing (or is set to 0., which has the same effect in the code). However, for various studies of mesh sensitivity, it is useful to have the option of specifying :math:`h` as an input “material” value.
 
 If the element is too large, it may become too brittle and local snap-back
 occurs in the stress-strain diagram, which is not acceptable. 
@@ -1646,7 +1646,7 @@ depends on the plastic hardening variable :math:`q_{h2}` and effective stress in
    \sigma = f_{\rm c} \exp\left(-\dfrac{\varepsilon_{\rm i}}{\varepsilon_{\rm fc}}\right) & \mbox{if \( 0 < \varepsilon_{\rm i} \)}
    \end{array}
 
-where :math:`\varepsilon_{\rm fc}` is a parameter controls the initial inclination of the softening curve. The inelastic strain is defined as the difference between the total strain, :math:`\varepsilon`, and the elastic strain, :math:`\sigma/E`. Replacing :math:`\sigma` by the right-hand side of (:eq:`cdpm2:sigma`), we obtain a nonlinear equation
+where :math:`\varepsilon_{\rm fc}` is a parameter controls the initial inclination of the softening curve. The inelastic strain is defined as the difference between the total strain, :math:`\varepsilon`, and the elastic strain, :math:`\sigma/E`. Replacing :math:`\sigma` by the right-hand side of :eq:`cdpm2:sigma`, we obtain a nonlinear equation
 
 .. math::
    :label: cdpm2:epsi
@@ -1658,7 +1658,7 @@ from which :math:`\varepsilon_{\rm i}` can be evaluated iteratively if the total
 .. table:: Summary of parameters of CDPM2
    :name: CDPM2-params
    :align: center
-   :widths: 26 18 6 17 88
+   :widths: 26 18 12 17 82
 
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
    | parameter                | OOFEM identifier | unit | default         | meaning                                                                                |
@@ -1673,36 +1673,38 @@ from which :math:`\varepsilon_{\rm i}` can be evaluated iteratively if the total
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
    | :math:`w_f`              | wf               | m    |                 | critical crack opening                                                                 |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
-   | :math:`e`                | ecc              | \-   | 0.525           | eccentricity, eq.~(:eq:`eq:rFunction`)--(:eq:`eq:frictionM`)                           |
+   | :math:`e`                | ecc              | \-   | 0.525           | eccentricity, eq. :eq:`eq:rFunction`--:eq:`eq:frictionM`                               |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
-   | :math:`q_{h0}`           | kinit            | \-   | 0.3             | initial value of hardening variable :math:`q_{h1}`, eq.~(:eq:`eq:hardeningLawOne`)     |
+   | :math:`q_{h0}`           | kinit            | \-   | 0.3             | initial value of hardening variable :math:`q_{h1}`, eq. :eq:`eq:hardeningLawOne`       |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
-   | :math:`H_p`              | hp               | \-   | 0.5             | hardening modulus (for the last stage, eq.~(:eq:`eq:hardeningLawTwo`))                 |
+   | :math:`H_p`              | hp               | \-   | 0.5             | hardening modulus (for the last stage, eq. :eq:`eq:hardeningLawTwo`)                   |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
-   | :math:`D_f`              | dilation         | \-   | 0.85            | dilation factor, eq.~(:eq:`cdpm2:betac`)                                               |
+   | :math:`D_f`              | dilation         | \-   | 0.85            | dilation factor, eq. :eq:`cdpm2:betac`                                                 |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
-   | :math:`A_h`              | Ahard            | \-   | 0.08            | hardening parameter, eq.~(:eq:`eq:xh`)                                                 |
+   | :math:`A_h`              | Ahard            | \-   | 0.08            | hardening parameter, eq. :eq:`eq:xh`                                                   |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
-   | :math:`B_h`              | Bhard            | \-   | 0.003           | hardening parameter, eq.~(:eq:`eq:xh`)                                                 |
+   | :math:`B_h`              | Bhard            | \-   | 0.003           | hardening parameter, eq. :eq:`eq:xh`                                                   |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
-   | :math:`C_h`              | Chard            | \-   | 2               | hardening parameter, eq.~(:eq:`eq:xh`)                                                 |
+   | :math:`C_h`              | Chard            | \-   | 2               | hardening parameter, eq. :eq:`eq:xh`                                                   |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
-   | :math:`D_h`              | Dhard            | \-   | :math:`10^{-6}` | hardening parameter, eq.~(:eq:`eq:xh`)                                                 |
+   | :math:`D_h`              | Dhard            | \-   | :math:`10^{-6}` | hardening parameter, eq. :eq:`eq:xh`                                                   |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
-   | :math:`A_s`              | Asoft            | \-   | 15              | softening parameter, eq.~(:eq:`eq:xs`)                                                 |
+   | :math:`A_s`              | Asoft            | \-   | 15              | softening parameter, eq. :eq:`eq:xs`                                                   |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
-   | :math:`\varepsilon_{fc}` | efc              | \-   | :math:`10^{-4}` | softening parameter for compression, eq.~(:eq:`cdpm2:sigma`)                           |
+   | :math:`B_s`              | Bsoft            | \-   | 1               | exponent of :math:`R_{\rm s}` in eq. :eq:`eq:xs`                                       |
+   +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
+   | :math:`\varepsilon_{fc}` | efc              | \-   | :math:`10^{-4}` | softening parameter for compression, eq. :eq:`cdpm2:sigma`                             |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
    | stype                    |                  | \-   | 1               | type of softening (1=bilinear)                                                         |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
    | :math:`w_{f1}/w_f`       | wf1              | \-   | 0.15            | softening parameter for tension                                                        |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
-   | :math:`\sigma_1/f_t`     | ft1              | \-   | 0.3             | softening parameter for tension, eq.~(:eq:`cdpm2:omegat`)                              |
+   | :math:`\sigma_1/f_t`     | ft1              | \-   | 0.3             | softening parameter for tension, eq. :eq:`cdpm2:omegat`                                |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
 
-From the presented description of the model equations, it is clear that CDPM2 uses a large number of parameters. In [GraXenNys13]_ it was recommended to adjust only a few basic parameters, most of which have a certain physical meaning, and to set all the other parameters to their default values. The physical parameters that can be adjusted depending on the specific type of concrete are Young's modulus, Poisson's ratio, uniaxial tensile and compression strengths, and the critical crack opening, which controls the tensile fracture energy. A summary of all model parameters and of their recommended default values is provided in Table :numref:`CDPM2-params`. The table shows the symbol used for the parameter in equations describing the theoretical background and also the corresponding identifier used in OOFEM input files.
+From the presented description of the model equations, it is clear that CDPM2 uses a large number of parameters. In [GraXenNys13]_ it was recommended to adjust only a few basic parameters, most of which have a certain physical meaning, and to set all the other parameters to their default values. The physical parameters that can be adjusted depending on the specific type of concrete are Young's modulus, Poisson's ratio, uniaxial tensile and compression strengths, and the critical crack opening, which controls the tensile fracture energy. A summary of all model parameters and of their recommended default values is provided in :numref:`CDPM2-params`. The table shows the symbol used for the parameter in equations describing the theoretical background and also the corresponding identifier used in OOFEM input files.
 
-Parameters listed on the first five lines of Table :numref:`CDPM2-params` must be specified by the user. Parameter :math:`w_f` corresponds to the opening of a cohesive crack at which the stress transmitted by the crack vanishes. It is closely related to the tensile fracture energy, :math:`G_{Ft}`. The shape of the cohesive curve for tensile failure is affected by the choice of the type of softening. The default choice is bilinear softening, which requires, in addition to :math:`f_t` and :math:`w_f`, two more parameters that control the position of the point at which the slope of the diagram changes. This point is characterized by crack opening :math:`w_{f1}` and stress :math:`\sigma_1`, but the input parameters for OOFEM are dimensionless ratios :math:`w_{f1}/w_f` and :math:`\sigma_1/f_t` with default values 0.15 and 0.3. In general, the fracture energy is evaluated as :math:`G_{Ft}=(f_tw_{f1} +\sigma_1 w_f)/2`, and for the default values this gives :math:`G_{Ft}=f_tw_f/4.444`, which means that parameter :math:`w_f` can be evaluated from the tensile strength and fracture energy using formula :math:`w_f=4.444\,G_{Ft}/f_t`.
+Parameters listed on the first five lines of :numref:`CDPM2-params` must be specified by the user. Parameter :math:`w_f` corresponds to the opening of a cohesive crack at which the stress transmitted by the crack vanishes. It is closely related to the tensile fracture energy, :math:`G_{Ft}`. The shape of the cohesive curve for tensile failure is affected by the choice of the type of softening. The default choice is bilinear softening, which requires, in addition to :math:`f_t` and :math:`w_f`, two more parameters that control the position of the point at which the slope of the diagram changes. This point is characterized by crack opening :math:`w_{f1}` and stress :math:`\sigma_1`, but the input parameters for OOFEM are dimensionless ratios :math:`w_{f1}/w_f` and :math:`\sigma_1/f_t` with default values 0.15 and 0.3. In general, the fracture energy is evaluated as :math:`G_{Ft}=(f_tw_{f1} +\sigma_1 w_f)/2`, and for the default values this gives :math:`G_{Ft}=f_tw_f/4.444`, which means that parameter :math:`w_f` can be evaluated from the tensile strength and fracture energy using formula :math:`w_f=4.444\,G_{Ft}/f_t`.
 
 The eccentricity parameter :math:`e` could be evaluated from :math:`f_t` and :math:`f_c` combined with the biaxial compression strength, :math:`f_{bc}`, using formula
 
@@ -1735,7 +1737,7 @@ where :math:`X` is the continuous compression measure (= 1 means only compressio
 The dynamic increase factor (DIF) for strength is computed according to Model Code 2010.
 
 The :math:`\bf{parameters of CDPM2}` for OOFEM input file are summarised in :numref:`cdpm2_table`.
-By default, two damage variables are used, i.e., the effective stress is transformed into nominal stress using equation (:eq:`cdpm2:efftonominal`). If parameter :em:`damflag` is set to 3, only :math:`\omega_t` is used and the effective stress is reduced by :math:`1-\omega_t`.
+By default, two damage variables are used, i.e., the effective stress is transformed into nominal stress using equation :eq:`cdpm2:efftonominal`. If parameter :em:`damflag` is set to 3, only :math:`\omega_t` is used and the effective stress is reduced by :math:`1-\omega_t`.
 
 .. table:: CDPM2 -- summary
    :name: cdpm2_table
@@ -1749,7 +1751,8 @@ By default, two damage variables are used, i.e., the effective stress is transfo
    |                    | [:elemparam:`stype{in}`] [:elemparam:`ft1{rn}`] [:elemparam:`wf1{rn}`]                       |
    |                    | [:elemparam:`efc{rn}`] [:elemparam:`ecc{rn}`] [:elemparam:`kinit{rn}`]                       |
    |                    | [:elemparam:`Ahard{rn}`] [:elemparam:`Bhard{rn}`] [:elemparam:`Chard{rn}`]                   |
-   |                    | [:elemparam:`Dhard{rn}`] [:elemparam:`Asoft{rn}`] [:elemparam:`helem{rn}`]                   |
+   |                    | [:elemparam:`Dhard{rn}`] [:elemparam:`Asoft{rn}`] [:elemparam:`Bsoft{rn}`]                   |
+   |                    | [:elemparam:`helem{rn}`]                                                                     |
    |                    | [:elemparam:`dilation{rn}`] [:elemparam:`hp{rn}`] [:elemparam:`damflag{in}`]                 |
    |                    | [:elemparam:`sratetype{in}`] :elemparam:`eratetype{in}` [:elemparam:`yieldtol{rn}`]          |
    |                    | [:elemparam:`newtoniter{in}`]                                                                |
@@ -1776,6 +1779,9 @@ By default, two damage variables are used, i.e., the effective stress is transfo
    |                    | - :param:`Chard` hardening parameter, optional, default value 2                              |
    |                    | - :param:`Dhard` hardening parameter, optional, default value :math:`1\times 10^{-6}`        |
    |                    | - :param:`Asoft` softening parameter, optional, default value 15                             |
+   |                    | - :param:`Bsoft` exponent of :math:`R_{\rm s}` in the softening ductility measure            |
+   |                    |   :eq:`eq:xs`, optional, default value 1, for which that formula and eq. (56) of             |
+   |                    |   [GraXenNys13]_ are recovered                                                               |
    |                    | - :param:`helem` element size :math:`h`, optional (if not specified, the actual element size |
    |                    |   is used)                                                                                   |
    |                    | - :param:`dilation` dilation factor, optional, default value 0.85                            |
@@ -1846,7 +1852,7 @@ Once the principal stresses have converged, they are transformed back to Cartesi
 
 where :math:`\varepsilon_{pz}` is the out-of-plane plastic strain, accumulated from the flow rule evaluated at the converged state. The damage part of the model, including the tension/compression split and the two damage variables, is applied in exactly the same way as for the 3D case, by embedding the plane-stress effective stress and strain into the usual six-component form with :math:`\sigma_z=0`.
 
-The plane-stress algorithm is implemented for ``con2dpm`` using the same keyword and parameters of Table :numref:`cdpm2_table` as for the 3D case, plus several optional parameters. The first of them, :em:`oldps`, selects between the two available plane-stress implementations:
+The plane-stress algorithm is implemented for ``con2dpm`` using the same keyword and parameters of :numref:`cdpm2_table` as for the 3D case, plus several optional parameters. The first of them, :em:`oldps`, selects between the two available plane-stress implementations:
 
 - :em:`oldps` 0 (default): the dedicated plane-stress return mapping described above.
 - :em:`oldps` 1: a generic, pre-existing fallback that instead iterates the out-of-plane strain on top of the full 3D return mapping until the out-of-plane stress vanishes. It is slower, but useful as an independent cross-check of the dedicated algorithm.
@@ -1888,7 +1894,7 @@ CDPM2F is a fibre extension of CDPM2 in :ref:`sec:cdpm2`. The theory of CDPM2F i
 
 The main idea of CDPM2F is to adjust the damage part of CDPM2 to predict the effect of fibres.
 
-Below in Table :numref:`cdpm2f_table` the input parameters of CDPM2F in addition to those required for CDPM2 are described.
+Below in :numref:`cdpm2f_table` the input parameters of CDPM2F in addition to those required for CDPM2 are described.
 
 .. table:: CDPM2F -- summary.
    :name: cdpm2f_table
@@ -2345,7 +2351,7 @@ Since damage reduces the number of crack-bridging fibers, which is proportional 
 
 V_f^{\ast} = V_f (1-\omega)
 
-The material parameters are summarized in Tables :numref:`concrete_fcm_table` (matrix) and :numref:`frcfcm_table` (fiber extension).
+The material parameters are summarized in :numref:`concrete_fcm_table` (matrix) and :numref:`frcfcm_table` (fiber extension).
 
 Sample syntax for a fixed crack model reinforced with fibers with volume density 24 kN/m\ :sup:`3`, thermal dilation coefficient 12\ :sup:`-6` K\ :sup:`-1`, Young's modulus of the matrix 20 GPa, Poisson's ratio of matrix 0.2, fracture energy of matrix 100 N/m, tensile strength of matrix 2 MPa, linear tension softening, constant shear retention factor :math:`\beta = 0.05`, unlimited shear strength (:texttt{shearStrengthType = 0}), continuous aligned fibers, fiber volume 2\%, fiber diameter 0.04 mm, Young's modulus of fibers 20 GPa, shear modulus of fibers 1 GPa, fiber-matrix bond strength 1 MPa, snubbing coefficient 0.7, shear correction coefficient 0.9, deactivated fiber damage, fiber act if COD exceeds 10 :math:`\mu`\ m (with smoothing from :math:`w = 8` to :math:`11` :math:`\mu`\ m), fiber orientation at 45 degrees in x-y plane, automatic evaluation of crack spacing from composition; the analysis uses [m], [MPa] and [MN]:
 

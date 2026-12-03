@@ -29,7 +29,7 @@ A simple interface material with generally different stiffness in compression, t
    \bar\delta &= \delta_n + \delta_0\\
    k_t &= k_n \cdot \mathit{stiffCoeffKn}
 
-where :param:`smoothMag` controls smoothing magnitude. Tangential stiffness for normal direction is found by differentiating Eq.~(:eq:`eq:cohint1`)
+where :param:`smoothMag` controls smoothing magnitude. Tangential stiffness for normal direction is found by differentiating Eq.~:eq:`eq:cohint1`
 
 .. math::
 
