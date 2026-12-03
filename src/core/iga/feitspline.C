@@ -75,7 +75,7 @@ void TSplineInterpolation :: initializeFrom(const std::shared_ptr<InputRecord> &
         int pos = 0;
         for ( int i = 0; i < totalNumberOfControlPoints; i++ ) {
             auto &indexKnotVec = localIndexKnotVector [ i ] [ n ];
-            indexKnotVec.resize( degree [ 2 ] + 2 );
+            indexKnotVec.resize( degree [ n ] + 2 );
 
             int p = 0;
             for ( int j = 0; j < degree [ n ] + 2; j++ ) {
@@ -110,6 +110,9 @@ void TSplineInterpolation :: initializeFrom(const std::shared_ptr<InputRecord> &
     }
 
     IR_GIVE_FIELD(ir, this->weights, _IFT_TSplineInterpolation_weights);
+    if ( this->weights.giveSize() != totalNumberOfControlPoints ) {
+        throw ValueInputException(ir, _IFT_TSplineInterpolation_weights, "the number of weights must equal the number of control points");
+    }
 }
 
 
@@ -130,7 +133,7 @@ void TSplineInterpolation :: evalN(FloatArray &answer, const FloatArray &lcoords
         span = * gw.knotSpan;
     } else {
         for ( int i = 0; i < nsd; i++ ) {
-            span[i] = this->findSpan(numberOfControlPoints [ i ], degree [ i ], lcoords[i], knotVector [ i ]);
+            span[i] = this->findSpan(numberOfControlPoints [ i ] - 1, degree [ i ], lcoords[i], knotVector [ i ]);
         }
     }
 
@@ -180,7 +183,7 @@ double TSplineInterpolation :: evaldNdx(FloatMatrix &answer, const FloatArray &l
         span = * gw.knotSpan;
     } else {
         for ( int i = 0; i < nsd; i++ ) {
-            span[i] = this->findSpan(numberOfControlPoints [ i ], degree [ i ], lcoords[i], knotVector [ i ]);
+            span[i] = this->findSpan(numberOfControlPoints [ i ] - 1, degree [ i ], lcoords[i], knotVector [ i ]);
         }
     }
 
@@ -304,7 +307,7 @@ void TSplineInterpolation :: local2global(Coordinates &answer, const FloatArray 
         span = * gw.knotSpan;
     } else {
         for ( int i = 0; i < nsd; i++ ) {
-            span[i] = this->findSpan(numberOfControlPoints [ i ], degree [ i ], lcoords[i], knotVector [ i ]);
+            span[i] = this->findSpan(numberOfControlPoints [ i ] - 1, degree [ i ], lcoords[i], knotVector [ i ]);
         }
     }
 
@@ -364,7 +367,7 @@ void TSplineInterpolation :: giveJacobianMatrixAt(FloatMatrix &jacobian, const F
         span = * gw.knotSpan;
     } else {
         for ( int i = 0; i < nsd; i++ ) {
-            span[i] = this->findSpan(numberOfControlPoints [ i ], degree [ i ], lcoords[i], knotVector [ i ]);
+            span[i] = this->findSpan(numberOfControlPoints [ i ] - 1, degree [ i ], lcoords[i], knotVector [ i ]);
         }
     }
 

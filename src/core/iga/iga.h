@@ -98,6 +98,8 @@ public:
     IGAElement(int n, Domain * aDomain) : Element(n, aDomain) { numberOfGaussPoints=1;}
     void initializeFrom(const std::shared_ptr<InputRecord> &ir, int priority) override;
     void initializeFinish() override;
+    /// The IGA interpolations need FEIIGAElementGeometryWrapper (Element's version passes FEIElementGeometryWrapper).
+    int computeGlobalCoordinates(Coordinates &answer, const FloatArray &lcoords) override;
 
 #ifdef __MPI_PARALLEL_MODE
     elementParallelMode giveKnotSpanParallelMode(int) const override;

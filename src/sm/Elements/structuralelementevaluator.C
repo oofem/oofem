@@ -219,8 +219,8 @@ void StructuralElementEvaluator :: computeConsistentMassMatrix(FloatMatrix &answ
         return;
     }
 
-    if ( ( iRule = this->giveMassMtrxIntegrationRule() ) ) {
-        OOFEM_ERROR("no integration rule available");
+    if ( !( iRule = this->giveMassMtrxIntegrationRule() ) ) {
+        OOFEM_ERROR("element %d (%s): the mass matrix is not implemented (no mass integration rule)", elem->giveNumber(), elem->giveClassName());
     }
 
     this->giveMassMtrxIntegrationMask(mask);
