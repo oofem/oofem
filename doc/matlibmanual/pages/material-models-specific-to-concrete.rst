@@ -1020,7 +1020,7 @@ The model description and parameters are summarized in :numref:`mps_dam_table`.
 
    +--------------------+----------------------------------------------------------------------------------------------+
    | Description        | MPS damage model for concrete creep with cracking                                            |
-   |                    | **(additionaly all parameters from :numref:`mps_table`)**                                    |
+   |                    | **(additionally all parameters from :numref:`mps_table`)**                                   |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Record Format      | :descitem:`MPSDamMat` :optelemparam:`ft{rn}` :optelemparam:`gf{rn}`                          |
    |                    | :optelemstring:`timeDepFracturing` :optelemparam:`fib_s{rn}` :optelemparam:`ft28{rn}`        |
@@ -1575,7 +1575,16 @@ where
    x_s(\bar\rho,\bar\sigma_V) =
    1+(A_s-1)\frac{\sqrt{6}\langle-\bar\sigma_V\rangle}{\bar\rho}
 
-is a ductility measure. For positive hydrostatic stress :math:`\bar\sigma_V`, we have :math:`\langle-\bar\sigma_V\rangle=0` and :math:`x_s=1`. Under compression, :math:`x_s` increases (provided that parameter :math:`A_s` is greater than 1), which slows down the evolution of variables :math:`\kappa_{dt1}` and :math:`\kappa_{dt2}` and consequently of damage. For uniaxial compression, we have :math:`\bar\sigma_V/\bar\rho=-1/\sqrt{6}` and formula :eq:`eq:xs2` gives :math:`x_s=A_s`. The implementation evaluates :math:`x_s=1+(A_s-1)R_{\rm s}^{B_s}`, where :math:`R_{\rm s}=\sqrt{6}\langle-\bar\sigma_V\rangle/\bar\rho` and the exponent :math:`B_s` is set by the optional input parameter :em:`bsoft`. Its default value 1 reproduces :eq:`eq:xs2` and eq. (56) of [GraXenNys13]_; other values are an extension not present in the paper.
+is a ductility measure. For positive hydrostatic stress :math:`\bar\sigma_V`, we have :math:`\langle-\bar\sigma_V\rangle=0` and :math:`x_s=1`. Under compression, :math:`x_s` increases (provided that parameter :math:`A_s` is greater than 1), which slows down the evolution of variables :math:`\kappa_{dt1}` and :math:`\kappa_{dt2}` and consequently of damage. For uniaxial compression, we have :math:`\bar\sigma_V/\bar\rho=-1/\sqrt{6}` and formula :eq:`eq:xs2` gives :math:`x_s=A_s`. The implementation evaluates
+
+
+.. math::
+   :label: eq:xs2Bs
+
+   x_s(\bar\rho,\bar\sigma_V) =
+   1+(A_s-1)R_{\rm s}^{B_s} \hskip 10mm \mbox{where } R_{\rm s}=\sqrt{6}\frac{\langle-\bar\sigma_V\rangle}{\bar\rho}
+
+and the exponent :math:`B_s` is set by the optional input parameter :em:`bsoft`. Its default value 1 reproduces :eq:`eq:xs2` and eq. (56) of [GraXenNys13]_; other values are an extension not present in the paper.
 
 The specific form of the dependence of damage variable :math:`\omega_t` on :math:`\kappa_{dt}`, :math:`\kappa_{dt1}`, and :math:`\kappa_{dt2}` is dictated by the desired shape of the softening part of the uniaxial tensile stress-strain diagram. For instance, bilinear softening is obtained with
 
@@ -1588,7 +1597,7 @@ The specific form of the dependence of damage variable :math:`\omega_t` on :math
      \dfrac{E\kappa_{dt}(\varepsilon_f-\varepsilon_{f1})+\sigma_1(\kappa_{dt1}-\varepsilon_f)}{E\kappa_{dt}(\varepsilon_f-\varepsilon_{f1})-\sigma_1\kappa_{dt2}} & \hskip 10mm \mbox{ if } \varepsilon_{f1}<\kappa_{dt1}+\omega_t\kappa_{dt2}\le\varepsilon_{f}
      \\[3mm]
      0 & \hskip 10mm \mbox{ if } \varepsilon_{f}<\kappa_{dt1}+\omega_t\kappa_{dt2}
-   \end{array}\right\}
+   \end{array}\right.
 
 where :math:`\varepsilon_{f1}` and :math:`\sigma_1` is the strain and stress at the knee point of the softening diagram (where the two linear segments meet), and :math:`\varepsilon_{f}` is the strain at which the stress vanishes. The choice of a bilinear softening diagram for tension makes it possible to obtain a steep initial descent followed by a long tail, which would not be that easy with the exponential diagram used in the ConcreteDPM model. In the local version of the model, objectivity with respect to mesh size must be enforced by adjustment of the softening diagram. Numerical parameters :math:`\varepsilon_{f1}` and :math:`\varepsilon_{f}` are then derived from material parameters :math:`w_{f1}` and :math:`w_f` that define the cohesive law in terms of the dependence of stress on crack opening, :math:`w`. Transformation of crack opening into the smeared cracking strain then leads to parameters :math:`\varepsilon_{f1}=w_{f1}/h` and :math:`\varepsilon_{f}=w_f/h` where :math:`h` is the estimated thickness of the computationally resolved localized band.
 
@@ -1600,12 +1609,14 @@ Variable :math:`\kappa_{dc}` is defined by the rate equation
 
    \dot\kappa_{dc} = \alpha_c\dot{\tilde\varepsilon}
 
-where :math:`\tilde\varepsilon` is the already defined equivalent strain, and the scaling factor :math:`\alpha_c` depends on the type of stress state and is given by
+where :math:`\tilde\varepsilon` is the already defined equivalent strain, and the scaling factor 
 
 .. math::
+   :label: cdpm2:alpha_c
 
    \alpha_c = \frac{\sum_{I=1}^3 \langle-\bar\sigma_I\rangle^2}{\sum_{I=1}^3 \bar\sigma_I^2}
 
+depends on the type of stress state.
 If all principal effective stresses :math:`\sigma_I` are positive (or at least non-negative), we have :math:`\alpha_c=0`, and if all principal effective stresses are negative (or at least non-positive), we have :math:`\alpha_c=1`. For the zero stress state, :math:`\alpha_c` is undefined, but for that particular state it is not needed.
 
 Two other auxiliary internal variables that affect compressive damage are defined by the rate equations
@@ -1615,10 +1626,10 @@ Two other auxiliary internal variables that affect compressive damage are define
 
    \dot\kappa_{dc1} = \left\{
    \begin{array}{ll}
-   \displaystyle\frac{\alpha_c\beta_c\vert\dot{\boldsymbol\varepsilon}_p\vert}{x_s} & \hskip 10mm \mbox{if } \dot\kappa_{dt}>0\;\mbox{ and }\; \kappa_{dt}\ge \varepsilon_0
+   \displaystyle\frac{\alpha_c\beta_c\Vert\dot{\boldsymbol\varepsilon}_p\Vert}{x_s} & \hskip 10mm \mbox{if } \dot\kappa_{dt}>0\;\mbox{ and }\; \kappa_{dt}\ge \varepsilon_0
    \\[3mm]
    0 & \hskip 10mm \mbox{if } \dot\kappa_{dt}=0\;\mbox{ or }\; \kappa_{dt}< \varepsilon_0
-   \end{array}\right\}
+   \end{array}\right.
 
 .. math::
    :label: cdpm2:kappa_dc2
@@ -1641,7 +1652,7 @@ depends on the plastic hardening variable :math:`q_{h2}` and effective stress in
    \sigma = f_{\rm c} \exp\left(-\dfrac{\varepsilon_{\rm i}}{\varepsilon_{\rm fc}}\right) & \mbox{if \( 0 < \varepsilon_{\rm i} \)}
    \end{array}
 
-where :math:`\varepsilon_{\rm fc}` is a parameter controls the initial inclination of the softening curve. The inelastic strain is defined as the difference between the total strain, :math:`\varepsilon`, and the elastic strain, :math:`\sigma/E`. Replacing :math:`\sigma` by the right-hand side of :eq:`cdpm2:sigma`, we obtain a nonlinear equation
+where :math:`\varepsilon_{\rm fc}` is a parameter that controls the initial inclination of the softening curve. The inelastic strain :math:`\varepsilon_{\rm i}` is defined as the difference between the total strain, :math:`\varepsilon`, and the elastic strain, :math:`\sigma/E`. Replacing :math:`\sigma` by the right-hand side of :eq:`cdpm2:sigma`, we obtain a nonlinear equation
 
 .. math::
    :label: cdpm2:epsi
@@ -1686,7 +1697,7 @@ from which :math:`\varepsilon_{\rm i}` can be evaluated iteratively if the total
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
    | :math:`A_s`              | Asoft            | \-   | 15              | softening parameter, eq. :eq:`eq:xs`                                                   |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
-   | :math:`B_s`              | Bsoft            | \-   | 1               | exponent of :math:`R_{\rm s}` in eq. :eq:`eq:xs2`                                      |
+   | :math:`B_s`              | Bsoft            | \-   | 1               | exponent of :math:`R_{\rm s}` in eq. :eq:`eq:xs2Bs`                                    |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
    | :math:`\varepsilon_{fc}` | efc              | \-   | :math:`10^{-4}` | softening parameter for compression, eq. :eq:`cdpm2:sigma`                             |
    +--------------------------+------------------+------+-----------------+----------------------------------------------------------------------------------------+
@@ -1701,7 +1712,7 @@ From the presented description of the model equations, it is clear that CDPM2 us
 
 Parameters listed on the first five lines of :numref:`CDPM2-params` must be specified by the user. Parameter :math:`w_f` corresponds to the opening of a cohesive crack at which the stress transmitted by the crack vanishes. It is closely related to the tensile fracture energy, :math:`G_{Ft}`. The shape of the cohesive curve for tensile failure is affected by the choice of the type of softening. The default choice is bilinear softening, which requires, in addition to :math:`f_t` and :math:`w_f`, two more parameters that control the position of the point at which the slope of the diagram changes. This point is characterized by crack opening :math:`w_{f1}` and stress :math:`\sigma_1`, but the input parameters for OOFEM are dimensionless ratios :math:`w_{f1}/w_f` and :math:`\sigma_1/f_t` with default values 0.15 and 0.3. In general, the fracture energy is evaluated as :math:`G_{Ft}=(f_tw_{f1} +\sigma_1 w_f)/2`, and for the default values this gives :math:`G_{Ft}=f_tw_f/4.444`, which means that parameter :math:`w_f` can be evaluated from the tensile strength and fracture energy using formula :math:`w_f=4.444\,G_{Ft}/f_t`.
 
-The eccentricity parameter :math:`e` could be evaluated from :math:`f_t` and :math:`f_c` combined with the biaxial compression strength, :math:`f_{bc}`, using formula
+The eccentricity parameter :math:`e` can be evaluated from :math:`f_t` and :math:`f_c` combined with the biaxial compression strength, :math:`f_{bc}`, using formula
 
 .. math::
 
@@ -1721,7 +1732,7 @@ The dilation parameter :math:`D_f` controls the ratio between the transversal an
 
 The default values of :math:`q_{h0}=0.3`, :math:`A_h=0.08`, :math:`B_h=0.003`, :math:`C_h=2`, :math:`D_h=10^{-6}` and :math:`\varepsilon_{fc}=10^{-4}` are taken from [GraXenNys13]_. Parameter :math:`A_s` was varied in [GraXenNys13]_ in the range from 1.5 to 15. In OOFEM, the default value of :math:`A_s` is taken as 15, which was recommended in [GraJir]_.
 
-Concrete is strongly :math:`\bf{rate-dependent}`. If the loading rate is increased, the tensile and compressive strength increase and are more prominent in tension than in compression. The dependency of the stress-strain response on the dynamic increase factor is taken into account by an additional variable :math:`\alpha_{\rm r}`. The rate dependency is included by scaling both the equivalent strain rate and the inelastic strain. The rate parameter is defined by
+Concrete is strongly **rate-dependent**. If the loading rate is increased, the tensile and compressive strengths increase and this effect is more prominent in tension than in compression. The dependency of the stress-strain response on the dynamic increase factor is taken into account by an additional variable :math:`\alpha_{\rm r}`. The rate dependency is included by scaling both the equivalent strain rate and the inelastic strain. The rate parameter is defined by
 
 .. math::
 
@@ -1731,10 +1742,21 @@ where :math:`X` is the continuous compression measure (= 1 means only compressio
 
 The dynamic increase factor (DIF) for strength is computed according to Model Code 2010.
 
-If :em:`sratetype` is greater than zero, the strengths depend on the strain rate, following the approach developed by Xiaowei Liu in her PhD thesis "Modelling the failure process of concrete subjected to shock". A rate factor :math:`r` is computed at the end of each step from the rates of the maximum and minimum principal strains, using the dynamic increase factors of the Model Code 2010 for tension (:math:`r_{\rm t}`) and compression (:math:`r_{\rm c}`), which are combined as :math:`r = (1-\alpha) r_{\rm t} + \alpha r_{\rm c}`. This rate factor is used in the next step. During unloading, the rate factors in tension and compression are kept constant, and once damage has started, the rate factor is no longer changed. Both :math:`f_{\rm t}` and :math:`f_{\rm c}` are multiplied by :math:`r`, which expands the yield surface without changing its shape. This is implemented by evaluating the model for the strains divided by :math:`r` and multiplying the resulting stress by :math:`r`. Consequently, damage starts when the effective stress reaches the expanded yield surface, and the strains at peak stress increase with :math:`r`. The fracture energy is increased by :math:`r^n`, where :math:`n` is given by :em:`erateexp`. Since the strength increase is obtained by the plasticity part, the hardening modulus :math:`H_p` does not need to be increased for rate dependent analyses. Before damage starts, the damage history variables :math:`\kappa_{\rm dt}` and :math:`\kappa_{\rm dc}` are stored divided by the rate factor of the step in which they were reached. The rate dependence is not available for the dedicated plane-stress return (use :em:`oldps` 1) and for CDPM2F; in both cases :em:`sratetype` greater than zero gives an error.
+If :em:`sratetype` is greater than zero, the strengths depend on the strain rate, following the approach developed by Xiaowei Liu in her PhD thesis "Modelling the failure process of concrete subjected to shock". A rate factor :math:`r` is computed at the end of each step from the rates of the maximum and minimum principal strains, using the dynamic increase factors of the Model Code 2010 for tension (:math:`r_{\rm t}`) and compression (:math:`r_{\rm c}`), which are combined as :math:`r = (1-\alpha) r_{\rm t} + \alpha r_{\rm c}`. This rate factor is used in the next step. During unloading, the rate factors in tension and compression are kept constant, and once damage has started, the rate factor is no longer changed. Both :math:`f_{\rm t}` and :math:`f_{\rm c}` are multiplied by :math:`r`, which expands the yield surface without changing its shape. This is implemented by evaluating the model for the strains divided by :math:`r` and multiplying the resulting stress by :math:`r`. Consequently, damage starts when the effective stress reaches the expanded yield surface, and the strains at peak stress increase with :math:`r`. The fracture energy is increased by :math:`r^n`, where :math:`n` is given by :em:`erateexp`. Since the strength increase is obtained by the plasticity part, the hardening modulus :math:`H_p` does not need to be increased for rate-dependent analyses. Before damage starts, the damage history variables :math:`\kappa_{\rm dt}` and :math:`\kappa_{\rm dc}` are stored divided by the rate factor of the step in which they were reached. The rate dependence is not available for the dedicated plane-stress return (use :em:`oldps` 1) and for CDPM2F; in both cases :em:`sratetype` greater than zero gives an error.
 
-The :math:`\bf{parameters of CDPM2}` for OOFEM input file are summarised in :numref:`cdpm2_table`.
-By default, two damage variables are used, i.e., the effective stress is transformed into nominal stress using equation :eq:`cdpm2:efftonominal`. If parameter :em:`damflag` is set to 3, only :math:`\omega_t` is used and the effective stress is reduced by :math:`1-\omega_t`.
+The **parameters of CDPM2** for OOFEM input files are summarised in :numref:`cdpm2_table`.
+By default, two damage variables are used, i.e., the effective stress is transformed into nominal stress using equation :eq:`cdpm2:efftonominal`.
+Other rules can be invoked by setting an optional parameter :em:`damflag`, which leads to modifications of the original CDPM2 described in the paper.
+The default value 1 corresponds to :eq:`cdpm2:efftonominal`. If :em:`damflag` is set to 0, no damage reduction is applied and the stress evaluation algorithm returns the effective stress computed using the elastoplastic part of the model only. For :em:`damflag` set to 2, formula :eq:`cdpm2:efftonominal` is replaced by
+
+.. math::
+   :label: cdpm2:efftonominal2
+
+   \boldsymbol{\sigma} = \left(1-\alpha_t\omega_{\rm t}\right)\left(1-\alpha_c\omega_{\rm c}\right) \bar{\boldsymbol{\sigma}}
+
+where :math:`\alpha_c` is evaluated according to :eq:`cdpm2:alpha_c` and :math:`\alpha_t=1-\alpha_c`.
+Finally, for :em:`damflag` set to 3,
+only :math:`\omega_t` is used and the entire effective stress is reduced by :math:`1-\omega_t`.
 
 .. table:: CDPM2 -- summary
    :name: cdpm2_table
@@ -1845,7 +1867,7 @@ By default, two damage variables are used, i.e., the effective stress is transfo
    |                    | `sm/con2dpm8.in                                                                              |
    |                    | <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/con2dpm8.in>`_,               |
    |                    | `sm/con2dpm9.in                                                                              |
-   |                    | <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/con2dpm9.in>`_ (and 2 more)   |
+   |                    | <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/con2dpm9.in>`_ (and 4 more)   |
    +--------------------+----------------------------------------------------------------------------------------------+
 
 .. _sec:cdpm2planestress:
@@ -1881,7 +1903,7 @@ The plane-stress algorithm is implemented for ``con2dpm`` using the same keyword
 - :em:`oldps` 0 (default): the dedicated plane-stress return mapping described above.
 - :em:`oldps` 1: a generic, pre-existing fallback that instead iterates the out-of-plane strain on top of the full 3D return mapping until the out-of-plane stress vanishes. It is slower, but useful as an independent cross-check of the dedicated algorithm.
 
-Two further optional parameters control the dedicated plane-stress algorithm (both are ignored when :em:`oldps` is 1). For both of them the value 0 is the recommended setting, and increasing values progressively switch off safeguards; the behaviour of OOFEM before these parameters were introduced corresponds to :em:`psreturn` 2 together with :em:`pssubcontrol` 2.
+Two further optional parameters control the dedicated plane-stress algorithm (both are ignored when :em:`oldps` is 1). For both of them the default value 0 is the recommended setting, and increasing values progressively switch off safeguards.
 
 :em:`psreturn` selects the Newton formulation used inside one stress return. The difficulty it addresses is that when :math:`\kappa_p<1` but the trial stress already violates the fully hardened (:math:`\kappa_p=1`) surface, hardening alone cannot resolve the violation and :math:`\partial f/\partial\kappa_p` is then typically positive, which can derail the coupled Newton iteration. Two independent remedies are available:
 
@@ -1899,29 +1921,27 @@ The two are triggered by different conditions and are therefore complementary ra
 
 - :em:`pssubcontrol` 0 (default): both. The sub-increment never grows during one call, and the depth reached is remembered at each integration point and reused at the next global iteration of the same step.
 - :em:`pssubcontrol` 1: only the growth within a call is suppressed; every global iteration still starts from the full increment.
-- :em:`pssubcontrol` 2: neither. This is the behaviour of earlier versions.
+- :em:`pssubcontrol` 2: neither. Not recommended but kept here for possible use in comparative studies.
 
-In three-point-bending tests on three mesh refinements, :em:`pssubcontrol` 0 removed all element deletions, all steps that exhausted the prescribed number of equilibrium iterations, and the pathological stalls, for every value of :em:`psreturn`; :em:`pssubcontrol` 1 was found to behave almost exactly like :em:`pssubcontrol` 2. With :em:`pssubcontrol` 0 in force, the choice of :em:`psreturn` has almost no effect on the global convergence, but :em:`psreturn` 0 needs about four to five times fewer sub-increments than :em:`psreturn` 2, and on the two finer meshes it also kept the subdivision one level further from the depth at which an element is abandoned. These recommendations rest on a single specimen and loading, and may be revisited as further examples are studied.
+In contrast to parameters that affect algorithmic details, parameter :em:`psstats` controls only the ouput. Setting :em:`psstats` to 1 prints one line of statistics per time step (numbers of returns, local Newton iterations, sub-increments and depth changes), which is intended for studies of the algorithm itself rather than for ordinary analyses, and is off by default. The counters behind it are shared by all integration points and are not synchronised, so in a shared-memory parallel build the printed figures are understated; the computed results are unaffected, and a warning is issued in that case.
 
-Setting :em:`psstats` to 1 prints one line of statistics per time step (numbers of returns, local Newton iterations, sub-increments and depth changes), which is intended for studies of the algorithm itself rather than for ordinary analyses, and is off by default. The counters behind it are shared by all integration points and are not synchronised, so in a shared-memory parallel build the printed figures are understated; the computed results are unaffected, and a warning is issued in that case.
+For tangent-stiffness requests, the dedicated algorithm (invoked whenever :em:`oldps` is 0) provides the algorithmic tangent derived by linearization of the stress evaluation algorithm. By default, the fully consistent stiffness is evaluated, which takes into account the effect of plastic yielding as well as of damage growth. Using an optional parameter :em:`psstiff` (whose default value 0 corresponds to the full tangent), it is possible to turn off the effect of damage growth or even the complete effect of damage. The resulting stiffness matrix :math:`{\bf D}` is in general non-symmetric, and this is not confined to the tangent: for :em:`damflag` 1 the unloading (secant) matrix is non-symmetric too, whenever the two principal effective stresses have opposite signs and the tensile and compressive damage variables differ, because each principal stress is then reduced by a different factor. Symmetry is recovered only if both principal stresses have the same sign or if :math:`\omega_{\rm t}=\omega_{\rm c}`. As in the 3D case, optional parameter :em:`symtangent` decides whether the matrix is replaced by :math:`({\bf D}+{\bf D}^{\rm T})/2` before it is returned. In plane stress the flag applies to every analytical stiffness, that is to the tangent for all three values of :em:`psstiff` and to the secant as well, the latter because the secant of the default damage formulation is not symmetric either. It is deliberately not applied to the numerical tangent (:em:`numtangent` 1), so that the latter remains an independent reference.
 
-For tangent-stiffness requests, the dedicated algorithm (:em:`oldps` 0) provides the algorithmic (consistent) tangent of the plastic stress return, i.e. the derivative of the effective stress delivered by the stress-evaluation algorithm with respect to the strain. Whether the influence of damage on the stiffness is taken into account as well is decided by :em:`psstiff`, described below. Every stress evaluation linearizes the converged return consistently: the transformation from the Cartesian trial stress to the principal trial stresses and the principal direction, the iterative return itself (through the inverse of the Jacobi matrix of the converged Newton system), and the rotation of the final principal stresses back to the Cartesian components. If the strain increment had to be subdivided, the derivatives of the stress and of :math:`\kappa_p` with respect to the strain are propagated through the accepted sub-increments by a forward recursion, so the tangent remains consistent with the subdivided integration. The resulting matrix (in general non-symmetric) is stored at the integration point and returned by ``givePlaneStressStiffMtrx``. Secant-stiffness requests keep the elastic plane-stress stiffness, scaled by the secant damage factor when :em:`damflag` is 2 or 3, as before.
+Which matrix a tangent-stiffness request returns is selected by the optional parameter :em:`psstiff`. It controls only *what* is delivered; *when* the matrix is updated remains entirely a property of the analysis, set by :em:`stiffmode` of the engineering model and by :em:`manrmsteps` of the solver, so the two choices can be varied independently. The parameter is read only for a tangent request, that is for :em:`stiffmode` 0 (an analysis that wants the elastic matrix asks for it with :em:`stiffmode` 2, and the damaged secant with :em:`stiffmode` 1).
 
-As in the 3D case, :em:`symtangent` decides whether the matrix is replaced by :math:`({\bf D}+{\bf D}^{\rm T})/2` before it is returned. In plane stress the flag applies to every analytical stiffness, that is to the tangent for all three values of :em:`psstiff` and to the secant as well, the latter because the secant of the default damage formulation is not symmetric either. It is deliberately not applied to the numerical tangent (:em:`numtangent` 1), so that the latter remains an independent reference.
-
-Which matrix a tangent-stiffness request returns is selected by the optional parameter :em:`psstiff`. It controls only *what* is delivered; *when* the matrix is updated remains entirely a property of the analysis, set by :em:`stiffmode` of the engineering model and by :em:`manrmsteps` of the solver, so the two choices can be varied independently. The parameter is read only for a tangent request, that is for :em:`stiffmode` 0; an analysis that wants the elastic matrix asks for it with :em:`stiffmode` 2, and the damaged secant with :em:`stiffmode` 1.
-
-- :em:`psstiff` 0 (default): the fully consistent tangent of the nominal stress, including the damage growth term :math:`\partial\omega/\partial\boldsymbol\varepsilon`. It is available for :em:`damflag` 1 and 3 when the strain increment was integrated by a single return; in the remaining cases, and at an integration point marked for deletion, the frozen-damage tangent described below is returned instead, since the derivative of the plastic strain increment is then no longer given by the plastic multiplier and the gradient of the plastic potential.
-- :em:`psstiff` 1: the algorithmic tangent of the plastic return alone, with no influence of damage. This is the behaviour of earlier versions.
+- :em:`psstiff` 0 (default): the fully consistent tangent of the nominal stress, including the damage growth term :math:`\partial\omega/\partial\boldsymbol\varepsilon`. It is available for :em:`damflag` 1 and 3 when the strain increment was integrated by a single return; in the remaining cases the frozen-damage tangent described below is returned instead, since the derivative of the plastic strain increment is then no longer given by the plastic multiplier and the gradient of the plastic potential.
+- :em:`psstiff` 1: the algorithmic tangent of the plastic return alone, with no influence of damage. This is the purely elastoplastic tangent stiffness.
 - :em:`psstiff` 2: the tangent of the nominal stress with the damage variables held fixed, so that plastic yielding and the tension/compression split are differentiated but :math:`\partial\omega/\partial\boldsymbol\varepsilon` is dropped. Because exactly one term is missing, it measures how much the damage growth contributes, and it is the stepping stone to :em:`psstiff` 0.
+ 
+For :em:`damflag` 0 the nominal stress is the effective stress, so :em:`psstiff` 2 coincides with 1; for :em:`damflag` 3 the nominal stress is :math:`(1-\omega_{\rm t})` times the effective one and the frozen-damage tangent is that same multiple of the algorithmic tangent. For :em:`damflag` 1 the nominal stress is built from the tension and compression parts of the effective stress, and the frozen-damage tangent is :math:`\mathbf{P}_\omega\mD_{\rm ep}`, where :math:`\mathbf{P}_\omega` is the derivative of the nominal stress with respect to the effective stress at fixed damage. Each principal effective stress is reduced by the damage variable that belongs to its sign, and the rotation of the principal axes contributes an additional term, so :math:`\mathbf{P}_\omega` is a multiple of the unit matrix only when both principal stresses have the same sign. Since only the current values of the damage variables enter, this term can be formed even when the strain increment has been subdivided, using the algorithmic tangent delivered by the recursion. For :em:`damflag` 2 the scalar reduction factor depends on the type of stress through :math:`\alpha_{\rm c}`, which is a function of the principal stresses, so its frozen-damage tangent needs the derivative of :math:`\alpha_{\rm c}` as well; that combination is not implemented yet and is refused with a message saying so. The damage variables are capped slightly below one. An integration point marked for deletion transfers zero stress whatever the strain, so a zero matrix is returned, both for tangent and for secant requests; this is decided before :em:`psstiff` is consulted and applies to the plane-stress path only. A request for the elastic stiffness is answered earlier and returns the elastic matrix unaffected.
 
-For :em:`damflag` 0 the nominal stress is the effective stress, so :em:`psstiff` 2 coincides with 1; for :em:`damflag` 3 the nominal stress is :math:`(1-\omega_{\rm t})` times the effective one and the frozen-damage tangent is that same multiple of the algorithmic tangent. For :em:`damflag` 1 the nominal stress is built from the tension and compression parts of the effective stress, and the frozen-damage tangent is :math:`\mathbf{P}_\omega\mD_{\rm ep}`, where :math:`\mathbf{P}_\omega` is the derivative of the nominal stress with respect to the effective stress at fixed damage. Each principal effective stress is reduced by the damage variable that belongs to its sign, and the rotation of the principal axes contributes an additional term, so :math:`\mathbf{P}_\omega` is a multiple of the unit matrix only when both principal stresses have the same sign. Since only the current values of the damage variables enter, this term can be formed even when the strain increment has been subdivided, using the algorithmic tangent delivered by the recursion. For :em:`damflag` 2 the scalar reduction factor depends on the type of stress through :math:`\alpha_{\rm c}`, which is a function of the principal stresses, so its frozen-damage tangent needs the derivative of :math:`\alpha_{\rm c}` as well; that combination is not implemented yet and is refused with a message saying so. The damage variables are capped slightly below one, and at an integration point marked for deletion the elastic matrix is returned unmodified, so that the transfer of zero stress cannot singularize the global matrix.
-
-Secant-stiffness requests (:em:`stiffmode` 1) return :math:`\mathbf{P}_\omega\mD_{\rm e}`, which is what the algorithmic stiffness reduces to for elastic unloading. For :em:`damflag` 0 and 3 this is the elastic matrix and the elastic matrix times :math:`1-\omega_{\rm t}`, as before; for :em:`damflag` 1 it is a genuine matrix rather than a scalar multiple of the elastic stiffness. For :em:`damflag` 2 the scalar factor of the stress formula is still used, consistently with the limitation of :em:`psstiff` 2 for that variant.
+Secant-stiffness requests (:em:`stiffmode` 1) return :math:`\mathbf{P}_\omega\mD_{\rm e}`, which is what the algorithmic stiffness reduces to for elastic unloading. For :em:`damflag` 0 and 3 this is the elastic matrix and the elastic matrix times :math:`1-\omega_{\rm t}`, as before; for :em:`damflag` 1 it is a potentially non-symmetric matrix rather than a scalar multiple of the elastic stiffness. For :em:`damflag` 2 the scalar factor of the stress formula is still used, consistently with the limitation of :em:`psstiff` 2 for that variant.
 
 The consistent tangent of :em:`psstiff` 0 is not unique where the stress evaluation switches regime, and the global iteration can then oscillate between the two sides instead of converging. The remedy for a step that does not converge is normally the step-length reduction of the solver, not a change of the matrix, which is why no limit is imposed by default. The optional parameter :em:`psstiffmaxit` nevertheless lets the material give up on its own: once an integration point has been asked for a tangent more than :em:`psstiffmaxit` times within one step, it returns the frozen-damage tangent instead, which is continuous and positive definite. The counter is kept per integration point and restarts at every step. The default value 0 switches the mechanism off, so that the consistent tangent is delivered however many times it is requested.
 
-The cost of the consistent propagation (one linearization per accepted sub-increment, comparable to one local Newton iteration) can be limited by the optional parameter :em:`pstangentlevel`. Sub-increments at subdivision levels up to :em:`pstangentlevel` are linearized one by one; deeper sub-increments are lumped into groups of size :math:`2^{-\mathtt{pstangentlevel}}` and each group is linearized as if it were a single return over the group, which is only an approximation of the consistent tangent. The default value 10 equals the deepest possible subdivision, so the tangent is always fully consistent; the value 0 always linearizes the whole strain increment as one return, evaluated at the final state with the summed plastic multiplier. Without subdivision the parameter has no effect. With :em:`pssubcontrol` 2 the sub-increments are not aligned with the segments, and the whole-increment linearization (the :em:`pstangentlevel` 0 variant) is used whenever plastic flow occurred. With :em:`oldps` 1, the stiffness is instead obtained by static condensation of the full 3D tangent/secant matrix.
+The cost of the consistent propagation (one linearization per accepted sub-increment, comparable to one local Newton iteration) can be limited by the optional parameter :em:`pstangentlevel`. Sub-increments at subdivision levels up to :em:`pstangentlevel` are linearized one by one; deeper sub-increments are lumped into groups of size :math:`2^{-\mathtt{pstangentlevel}}` and each group is linearized as if it were a single return over the group, which is only an approximation of the consistent tangent. The default value 10 equals the deepest possible subdivision, so the tangent is always fully consistent; the value 0 always linearizes the whole strain increment as one return, evaluated at the final state with the summed plastic multiplier. Without subdivision the parameter has no effect. With :em:`pssubcontrol` 2 the sub-increments are not aligned with the segments, and the whole-increment linearization (the :em:`pstangentlevel` 0 variant) is used whenever plastic flow occurred.
+
+With :em:`oldps` 1, the stiffness is instead obtained by static condensation of the full 3D tangent/secant matrix.
 
 An example of ``con2dpm`` used in plane stress is given in `sm/con2dpm_planestress01.in <https://github.com/oofem/oofem/blob/devel/tests/regression/sm/con2dpm_planestress01.in>`_.
 
@@ -1934,7 +1954,7 @@ CDPM2F is a fibre extension of CDPM2 in :ref:`sec:cdpm2`. The theory of CDPM2F i
 
 The main idea of CDPM2F is to adjust the damage part of CDPM2 to predict the effect of fibres.
 
-Below in Table :numref:`cdpm2f_table` the input parameters of CDPM2F in addition to those required for CDPM2 are described. CDPM2F requires exponential softening of the matrix (:param:`stype` 2).
+Below in :numref:`cdpm2f_table` the input parameters of CDPM2F in addition to those required for CDPM2 are described. CDPM2F requires exponential softening of the matrix (:param:`stype` 2).
 
 The dispersion factor :math:`\alpha` describes how uniformly the fibres are distributed. It reduces the effective fibre volume fraction to :math:`v_{\rm f} = (1 + \ln \alpha)\, v_{\rm f0}`, so :math:`\alpha = 1` corresponds to a uniform distribution. :math:`\alpha` must lie between a lower limit :math:`\alpha_{\rm min}`, which follows from the other parameters (at :math:`\alpha_{\rm min}` the fibres just carry the tensile strength of the matrix, so the response no longer hardens), and 1. If the input :param:`alpha` is smaller than :math:`\alpha_{\rm min}`, the analysis stops with an error message that gives :math:`\alpha_{\rm min}`.
 
