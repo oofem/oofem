@@ -372,7 +372,7 @@ double
 Lattice2dBoundary :: computeVolumeAround(GaussPoint *aGaussPoint)
 {
     double weight  = aGaussPoint->giveWeight();
-    return weight * 0.5 * this->giveLength() * this->width * this->thickness;
+    return weight * 0.5 * this->giveLength() * this->giveArea(aGaussPoint);
 }
 
 

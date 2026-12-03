@@ -1,3 +1,8 @@
+2026-12-02 Peter Grassl
+	* lm: lattice2d as 2d Timoshenko frame, latticelink2d, ContinuumFrameNode on triangles
+	* Changed defaults: latticeslip a2 and a3 default to a1 (before 1); LatticeCS shape 1 with area and without shearcoeff uses 0.9A as shear area (before A)
+	* Removed bondlink3dtruss; use intelpoint with linkslip
+
 2025-12-28 Borek Patzak <Borek.Patzak@fsv.cvut.cz>
 	* OOFEM 3.0 Released
     * Code base modernized (const, override, std shared pointers, )

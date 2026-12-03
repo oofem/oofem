@@ -106,6 +106,15 @@ public:
 
     void initializeFrom(const std::shared_ptr<InputRecord> &ir) override;
 
+    /**
+     * Shear area used by an element: shearareay/shearareaz if given, else shearcoeff times the
+     * element area if shearcoeff is given, else the default coefficient times the element area.
+     * @param key CS_ShearAreaY or CS_ShearAreaZ.
+     * @param elementArea Area used by the element.
+     * @param defaultCoeff Shear coefficient of the section shape.
+     */
+    double giveShearArea(CrossSectionProperty key, double elementArea, double defaultCoeff);
+
     int testCrossSectionExtension(CrossSectExtension ext) override { return this->crossSectionType; }
 
     /**

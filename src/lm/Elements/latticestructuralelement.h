@@ -62,6 +62,9 @@ public:
     /// Reports the text of printOutputAt (no structured output yet).
     void reportOutput(OutputWriter &writer, TimeStep *tStep) override { this->reportLegacyOutput(writer, tStep); }
 
+    /// Skips StructuralElement::giveIPValue (lattice elements have no N matrix).
+    int giveIPValue(FloatArray &answer, GaussPoint *gp, InternalStateType type, TimeStep *tStep) override;
+
     /**
      * Returns the cross-sectional area of the lattice element.
      * @return Cross-section area.
