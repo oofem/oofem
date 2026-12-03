@@ -105,6 +105,11 @@ def connect_substitutions(app, manuals, author, copyright, root='.'):
     def _source_read(app, docname, source):
         manual = docname.split('/', 1)[0]
         if manual in text and str(app.env.doc2path(docname)).endswith('.rst'):
-            source[0] += text[manual]
+            # The leading newline ends the page's last line when the file has
+            # no final newline (several do).  Otherwise the definitions run on
+            # from the last paragraph or list and are not parsed as
+            # definitions, leaving |author| undefined.  An extra blank line is
+            # harmless otherwise.
+            source[0] += '\n' + text[manual]
 
     app.connect('source-read', _source_read)
