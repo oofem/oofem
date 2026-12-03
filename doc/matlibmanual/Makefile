@@ -28,7 +28,8 @@ endif
 %: Makefile
 	@$(SPHINXBUILD) -M $@ "$(SOURCEDIR)" "$(BUILDDIR)" $(SPHINXOPTS) $(O)
 
-#Create pdf from html. Need python module sphinx-simplepdf, i.e. pip install sphinx-simplepdf
+#Create pdf from html. Need python module sphinx-simplepdf, i.e. pip install sphinx-simplepdf,
+#and 'sphinx_simplepdf' added back to extensions in conf.py.
 #Quite UGLY
 #.PHONY: simplepdf
 #simplepdf:

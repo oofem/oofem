@@ -27,7 +27,10 @@ release = '3.0'
 # \descitem, ...).
 sys.path.insert(0, os.path.abspath(os.path.join('..', '_ext')))
 
-extensions = ['oofemroles', 'sphinx_simplepdf', 'oofemmath', 'oofemlatex']
+# sphinx_simplepdf is deliberately not listed: no build uses it (the simplepdf
+# target in the Makefile is commented out), and listing it would make the
+# manual fail to build wherever the package is not installed.
+extensions = ['oofemroles', 'oofemmath', 'oofemlatex']
 
 # The source directory also holds the LaTeX sources and the latex2html output,
 # so keep the builder away from everything that is not part of this manual.
@@ -43,6 +46,16 @@ exclude_patterns = [
 
 # ":numref:" is used throughout to reference tables and figures by number.
 numfig = True
+
+# The References section of material-models-for-lattice-transport-elements.rst
+# is the bibliography of the whole manual, carried over from the LaTeX
+# sources, so some entries are not cited from any page ("Citation [x] is not
+# referenced").  In the combined site the same references also appear in the
+# element library manual ("duplicate citation").  Neither is an error worth
+# failing the build for; a citation that is used but not defined is still
+# reported, as an unknown target.  The combined site picks this up too (see
+# _ext/oofemcombined.py).
+suppress_warnings = ['ref.citation']
 
 # Math macros of this manual, inherited from matlibmanual.tex.  The shared ones
 # (\mbf, \del, \der, \pard) come from oofemmath; declared here are the

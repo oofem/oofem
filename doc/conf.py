@@ -33,13 +33,17 @@ author = 'Bořek Patzák &al.'
 MANUALS = ['usermanual', 'oofemInput', 'theorymanual2', 'developerGuide',
            'python', 'extractorInput', 'elementlibmanual', 'matlibmanual']
 
-_extensions, oofem_math_macros, _excludes = collect(MANUALS)
+_extensions, oofem_math_macros, _excludes, suppress_warnings = collect(MANUALS)
 
 extensions = ['myst_parser'] + [e for e in _extensions if e != 'myst_parser']
 myst_enable_extensions=['attrs_inline','linkify','colon_fence']
 
 templates_path = ['_templates']
-exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store'] + _excludes
+# unified_material_interface.md is a design note for developers, not part of
+# any manual; the theory and input manuals refer to it by its path in the
+# repository.
+exclude_patterns = (['_build', 'Thumbs.db', '.DS_Store',
+                     'unified_material_interface.md'] + _excludes)
 
 
 # Replaces the setup() imported from global_conf: its single rst_epilog would

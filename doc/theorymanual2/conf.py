@@ -37,7 +37,9 @@ templates_path = ['_templates']
 # List of patterns, relative to source directory, that match files and
 # directories to ignore when looking for source files.
 # This pattern also affects html_static_path and html_extra_path.
-exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
+# templates/ holds a skeleton for authors of new chapters (template.rst and
+# its LaTeX counterpart); it is not part of the manual.
+exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store', 'templates']
 
 
 # -- Options for HTML output -------------------------------------------------

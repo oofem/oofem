@@ -22,6 +22,7 @@ Version: |version|, Date: |today|
    materials 
    
    symbolicmpm
+   terms
 
 * :download:`How to contribute <docs/Introduction/Adding_documentation/Readme.pdf>`
   

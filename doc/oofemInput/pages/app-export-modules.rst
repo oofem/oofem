@@ -7,6 +7,23 @@ Export modules write the computed data for post-processing by external
 software.  The number of export module records is declared by :param:`nmodules`
 in the analysis record; see :ref:`AnalysisRecord`.
 
+Two kinds of modules are distinguished:
+
+* **Output modules** report the *full state* of the model: every dof manager,
+  element, integration point and material status reports everything it knows.
+  The module selects only the solution steps, dof managers and elements to
+  report and the format of the output.  The standard text output (``output``,
+  the ``.out`` file) and the structured JSON output (``jsonoutput``) are output
+  modules; see :ref:`OutputModulesSec`.
+* **Export modules** export a *selection* of quantities chosen by the user
+  (primary variables, internal state types, …), usually prepared for a
+  particular post-processing tool — VTK, Matlab, gnuplot, JSON (``json``) and
+  others.
+
+Both kinds are declared in the same way and counted together in
+:param:`nmodules`.  In every solution step the output modules are processed
+first, followed by the export modules in the order of their records.
+
 .. record:: Record syntax common to all export modules
 
    :descitem:`EntType` :optelemparam:`tstep_all{}`
@@ -75,6 +92,156 @@ Other common parameters
 
 :optparam:`pythonexport{}`
     A flag enabling the export of the module's data to the Python interface.
+
+.. _OutputModulesSec:
+
+Output modules
+--------------
+
+output
+~~~~~~
+
+The standard text output, written into the output file named on the first line
+of the input file (the ``.out`` file).
+
+Unless the output is suppressed by the :param:`suppress_output` flag of the
+analysis record, the problem creates this module implicitly.  The implicit
+module selects the solution steps, dof managers and elements by the
+``OutputManager`` record of each domain (see :ref:`OutputManagerRecord`), so no
+module record is needed for the standard output.
+
+The module can also be declared explicitly.  The explicit record replaces the
+implicit module; the solution steps are then selected by the common export
+module parameters (:param:`tstep_all`, :param:`tstep_step`, …) and the dof
+managers and elements by optional sets.  Only one ``output`` module can be
+defined.
+
+.. record::
+
+   :descitem:`output` :optelemparam:`node_sets{ia}`
+   :optelemparam:`element_sets{ia}`
+
+**Parameters**
+
+:optparam:`node_sets{ia}`
+    For each domain, the number of the set of nodes to output; ``0`` (the
+    default) outputs all dof managers of the domain.
+
+:optparam:`element_sets{ia}`
+    For each domain, the number of the set of elements to output; ``0`` (the
+    default) outputs all elements of the domain.
+
+jsonoutput
+~~~~~~~~~~
+
+Structured output of the full state of the model in the `JSON Lines
+<https://jsonlines.org>`_ format: the output of every solution step is a single
+JSON object on a separate line.  The module reports the same information as the
+standard text output, in a form that can be processed by tools like ``jq`` or by
+a few lines of Python.
+
+The output is written into a single file, ``<output file>.m<n>.jsonl`` by
+default, where ``<n>`` is the number of the module record (starting from 0).
+All domains are reported unless restricted by :param:`domain_mask`.
+
+.. record::
+
+   :descitem:`jsonoutput` :optelemparam:`node_sets{ia}`
+   :optelemparam:`element_sets{ia}` :optelemparam:`filename{s}`
+
+**Parameters**
+
+``node_sets``, ``element_sets``
+    As for the ``output`` module.
+
+:optparam:`filename{s}`
+    Name of the output file, replacing the default one.
+
+**Output format**
+
+Every line is a JSON object with the member ``kind``:
+
+``header``
+    The first line: program version, problem class, description and the
+    start time of the analysis.
+
+``step``
+    The output of a solution step: ``step`` number, ``time``, ``metastep``,
+    the time consumed by the solution of the step (``solution_time``) and the
+    list ``domains``.  Each domain contains its ``number`` and the sections
+    (lists of records) described below.
+
+``footer``
+    The last line: real and user time of the analysis in seconds.
+
+The step line is nested as follows (``…`` stands for further items)::
+
+   {"kind":"step","step":1,"time":1.0,"metastep":1,"solution_time":0.01,
+    "domains":[{"number":1,
+      "dofmans":[{"number":2,"label":2,"class":"Node","coords":[2.4,0,0],
+                  "dofs":[{"id":1,"name":"D_u","d":-1.37e-03}, …]}, …],
+      "elements":[{"number":1,"label":1,"class":"Truss1d","active":true,
+                   "integration_rules":[{"number":1,"class":"GaussIntegrationRule",
+                      "gps":[{"number":1,"natural_coords":[0.0],"weight":2.0,
+                              "statuses":[{"class":"…","strains":[…],"stresses":[…]}]}]}]}, …],
+      "reactions":[{"number":1,"label":1,"class":"Node",
+                    "dofs":[{"id":3,"name":"D_w","value":-8.94,"bc":1}]}, …]}]}
+
+``dofmans``
+    Dof managers: ``number``, ``label``, ``class``, the coordinates
+    (``coords``, for nodes) and the list ``dofs``.  Each item of the list
+    contains the DOF identification (``id``, ``name``) and the unknowns of the
+    DOF, named as in the text output (``d`` for the total value of the
+    primary unknown; ``v``, ``a`` for velocity and acceleration in dynamic
+    problems, …).
+
+``elements``
+    Elements: ``number``, ``label``, ``class``, the activity flag
+    (``active``), the internal dof managers (``internal_dofmans``) and, for
+    active elements, the list ``integration_rules``.  Each integration rule
+    contains its ``number``, ``class`` and the list of its integration points
+    ``gps``; each integration point its ``number``, natural coordinates
+    (``natural_coords``), ``weight`` and the list of its material
+    ``statuses``; layered integration points contain the list of ``layers``.
+    Structural material statuses report ``strains`` and ``stresses`` (or ``F``
+    and ``P`` for large deformations) in full vector form.
+
+``reactions``
+    Reaction forces of structural problems, one record per supported dof
+    manager (``number``, ``label``, ``class``) with the list ``dofs`` of its
+    restrained DOFs: ``id``, ``name``, reaction ``value`` and the number of the
+    boundary condition (``bc``).
+
+Components which do not report structured data yet report the text of their
+standard output in the member ``text``.
+
+Real numbers are written with 17 significant digits, so the values read from
+the file are exactly the values computed by OOFEM.  The file is flushed after
+every step, so the finished steps can be read while the analysis is running
+(the last line may be incomplete).
+
+The steps are written as separate lines rather than as an array of a single
+JSON document on purpose: such a document would be valid only after the
+analysis finishes (the closing brackets are written at the end), so it could
+not be read during the analysis nor after an interrupted one, and every reader
+would have to load the whole file.  When a single document is needed, the
+lines can be converted after the analysis, e.g.
+
+.. code-block:: bash
+
+   jq -s '{header: .[0], steps: map(select(.kind=="step")), footer: .[-1]}' beam2d.out.m0.jsonl > beam2d.json
+
+**Example**
+
+.. code-block:: none
+
+   jsonoutput tstep_all
+
+The displacements of node 2 in all steps can be extracted, for example, by
+
+.. code-block:: bash
+
+   jq -c 'select(.kind=="step") | [.time, (.domains[0].dofmans[] | select(.number==2) | .dofs[].d)]' beam2d.out.m0.jsonl
 
 VTK export modules
 ------------------
@@ -201,6 +368,63 @@ the XFEM manager's :param:`exportfields` parameter, see
 .. record::
 
    :descitem:`vtkxmlxfem`
+
+JSON export
+-----------
+
+Exports selected quantities in the JSON Lines format (one JSON object per
+solution step).  In contrast to the ``jsonoutput`` output module, only the
+quantities chosen by the user are exported: the unknowns of the selected DOFs
+at dof managers, values of the selected internal state types at the
+integration points of elements and, on request, the reaction forces.  The
+output has the same structure as that of ``jsonoutput`` (step → ``domains`` →
+``dofmans`` / ``elements`` / ``reactions``, elements → ``integration_rules`` →
+``gps``), so the same scripts can process both; the records contain only the
+selected quantities.  The DOFs are listed in ``dofs`` as in ``jsonoutput``;
+the internal variables are members of the integration point named by the
+internal state type (``IST_StressTensor``, …).  Sections without selected
+quantities are left out.
+
+The output is written into a single file, ``<output file>.m<n>.jsonl`` by
+default.  All domains are exported unless restricted by :param:`domain_mask`.
+
+.. record::
+
+   :descitem:`json` :optelemparam:`dofs{ia}` :optelemparam:`vars{ia}`
+   :optelemparam:`reactions` :optelemparam:`node_sets{ia}`
+   :optelemparam:`element_sets{ia}` :optelemparam:`filename{s}`
+
+**Parameters**
+
+:optparam:`dofs{ia}`
+    DOF identifiers to export, as defined in ``src/core/dofiditem.h``
+    (``1``, ``2``, ``3`` for the displacements ``D_u``, ``D_v``, ``D_w``, …).
+
+:optparam:`vars{ia}`
+    Internal state types to export at integration points, as defined in
+    ``src/core/internalstatetype.h``.
+
+:optparam:`reactions`
+    Exports the reaction forces (structural problems), limited to the dof
+    managers of ``node_sets``.
+
+``node_sets``, ``element_sets``, ``filename``
+    As for the ``jsonoutput`` module.
+
+**Example**
+
+.. code-block:: none
+
+   json tstep_all dofs 2 1 2 vars 2 1 4 reactions
+
+exports the displacements ``D_u`` and ``D_v`` of all nodes, the stress and
+strain tensors at all integration points and the reaction forces in every
+step.  The stress at the first integration point of element 1 in all steps can
+be extracted by
+
+.. code-block:: bash
+
+   jq -c 'select(.kind=="step") | [.time, (.domains[0].elements[] | select(.number==1) | .integration_rules[0].gps[0].IST_StressTensor[0])]' beam.out.m0.jsonl
 
 Homogenization export
 ---------------------
@@ -381,6 +605,102 @@ Creates a configurable report on the progress of the solution.
 
    solutionstatus tstep_all fmt m:s:a:nite:t:dt:st:cr
 
+.. _progress-export-module:
+
+Solution progress export module
+-------------------------------
+
+Writes the progress of the solution into a file that can be followed while the
+job runs, for example by the live viewer ``tools/oofemprogress`` (``python -m
+oofemprogress <file>``), which shows the job information, an evolving
+load-displacement diagram, or any other user defined charts and the convergence
+of the nonlinear solver.
+
+The file (``<output file>.progress.jsonl`` by default) follows the
+``oofem-progress`` protocol: JSON Lines, one record per line, flushed after
+every record.  It starts with a ``header`` record identifying the job (OOFEM
+version, input file, host, process id, start time) and describing the monitored
+quantities, followed by a ``step`` record for each selected solution step (time,
+solver status and values of the monitored quantities), optionally by ``iter``
+records for the individual iterations of the nonlinear solver, and by an ``end``
+record when the analysis terminates normally.  The protocol is described in
+``tools/oofemprogress/README.md``.
+
+The monitored quantities (channels) are scalars.  They are listed in the step
+records in the order of the parameters below: dof manager values, sums of
+reactions, load level, integration point values and aggregated values.  The
+time and the step number are always included.
+
+.. record::
+
+   :descitem:`progress` :optelemparam:`filename{s}` :optelemparam:`iterations{}`
+   :optelemparam:`dofman_ids{ia}` :optelemparam:`dofman_dofs{ia}`
+   :optelemparam:`dofman_modes{ia}` :optelemparam:`reaction_dofs{ia}`
+   :optelemparam:`reaction_sets{ia}` :optelemparam:`loadlevel{}`
+   :optelemparam:`ip_elems{ia}` :optelemparam:`ip_rules{ia}`
+   :optelemparam:`ip_gps{ia}` :optelemparam:`ip_ists{ia}`
+   :optelemparam:`ip_comps{ia}` :optelemparam:`agg_sets{ia}`
+   :optelemparam:`agg_ists{ia}` :optelemparam:`agg_comps{ia}`
+   :optelemparam:`agg_ops{ia}` :optelemparam:`labels{s}`
+   :optelemparam:`plot_x{ia}` :optelemparam:`plot_y{ia}`
+
+**Parameters**
+
+:optparam:`filename{s}`
+    Name of the progress file.  Defaults to the output file name with the
+    ``.progress.jsonl`` suffix.
+
+:optparam:`iterations{}`
+    Writes a record for every iteration of the nonlinear solver, with the
+    relative force and displacement errors per DOF group.  Supported by
+    ``nrsolver``.
+
+:optparam:`dofman_ids{ia}`, :optparam:`dofman_dofs{ia}`, :optparam:`dofman_modes{ia}`
+    Values of dof manager unknowns: dof manager numbers, DOF identifiers
+    (``1`` = ``D_u``, ``2`` = ``D_v``, ...) and optional value modes
+    (``0`` = total value, ``1`` = velocity, ``2`` = acceleration; default ``0``).
+    The arrays must have the same size.
+
+:optparam:`reaction_dofs{ia}`, :optparam:`reaction_sets{ia}`
+    Sums of the reaction forces of the given DOF identifiers over the nodes of
+    the given sets; set ``0`` (the default) means all supported nodes.
+    Structural problems only.
+
+:optparam:`loadlevel{}`
+    Adds the load level as a channel.
+
+:optparam:`ip_elems{ia}`, :optparam:`ip_rules{ia}`, :optparam:`ip_gps{ia}`, :optparam:`ip_ists{ia}`, :optparam:`ip_comps{ia}`
+    Values at individual integration points: element numbers, integration rule
+    numbers (1-based, default ``1``), integration point numbers (1-based),
+    internal state types (as defined in ``src/core/internalstatetype.h``) and
+    components (1-based, default ``1``).  Note that, unlike the integration
+    point number, the ``irule`` of the error checking rules is 0-based.
+
+:optparam:`agg_sets{ia}`, :optparam:`agg_ists{ia}`, :optparam:`agg_comps{ia}`, :optparam:`agg_ops{ia}`
+    Values aggregated over all integration points of the default integration
+    rule of the elements in the given sets: internal state types, components
+    (default ``1``) and operations (``0`` = maximum, ``1`` = minimum,
+    ``2`` = volume average; default ``0``).
+
+:optparam:`labels{s}`
+    Optional labels of the channels (a count followed by the labels), replacing
+    the generated ones such as ``u5_D_v`` or ``max(DamageTensor[1])@set3``.
+    Quote the labels (``labels 2 "u" "F"``) to preserve upper case letters.
+
+:optparam:`plot_x{ia}`, :optparam:`plot_y{ia}`
+    Charts the viewer shows by default: pairs of channel indices (1-based in the
+    channel order above, ``0`` means time).
+
+**Example**
+
+Displacement of node 2 and the sum of reactions over the nodes of set 1 in
+direction ``D_u``, the maximum damage over element set 3, solver iterations,
+and the load-displacement diagram as the default chart:
+
+.. code-block:: none
+
+   progress tstep_all iterations dofman_ids 1 2 dofman_dofs 1 1 reaction_dofs 1 1 reaction_sets 1 1 agg_sets 1 3 agg_ists 1 13 plot_x 1 1 plot_y 1 2
+
 Error checking module
 ---------------------
 
@@ -434,8 +754,6 @@ The following export modules are registered but not documented here:
 
    * - Record keyword
      - Purpose
-   * - ``output``
-     - The standard text output module that writes the ``.out`` file.
    * - ``dm``
      - Dof manager export, tabulating selected dof manager values.
    * - ``poi``
