@@ -22,7 +22,14 @@ WWW_MANUALS = oofemInput usermanual theorymanual2 developerGuide \
               extractorInput elementlibmanual matlibmanual python \
               $(DOXYGEN_MANUALS)
 
-.PHONY: sphinx-html html pdf www-install clean
+.PHONY: sphinx-html html check pdf www-install clean
+
+# Options of the "check" target, which the CI documentation workflow
+# (.github/workflows/docs.yml) runs: -E rebuilds every page from scratch, since
+# Sphinx does not repeat the warnings of pages cached from an earlier build;
+# -W turns warnings into errors; --keep-going reports all of them, not just the
+# first; -q prints only the warnings.
+CHECKOPTS = -E -W --keep-going -q
 
 # The top-level documentation index.
 sphinx-html:
@@ -32,6 +39,22 @@ html:
 	@for d in $(SPHINX_MANUALS) $(DOXYGEN_MANUALS); do \
 	    echo "=== $$d (html)"; $(MAKE) -C $$d html || exit 1; \
 	done
+
+# Build every manual and the combined site in HTML with CHECKOPTS.  A failing
+# manual does not stop the others, so one run lists all the problems; the
+# target fails at the end if any of them failed.
+check:
+	@failed=; \
+	for d in $(SPHINX_MANUALS); do \
+	    echo "=== $$d (check)"; \
+	    $(MAKE) -C $$d html SPHINXOPTS="$(CHECKOPTS)" || failed="$$failed $$d"; \
+	done; \
+	echo "=== combined site (check)"; \
+	$(MAKE) -f Makefile-sphinx html SPHINXOPTS="$(CHECKOPTS)" || failed="$$failed combined-site"; \
+	if [ -n "$$failed" ]; then \
+	    echo "Documentation check failed for:$$failed"; exit 1; \
+	fi; \
+	echo "Documentation check passed."
 
 pdf:
 	@for d in $(SPHINX_MANUALS); do \

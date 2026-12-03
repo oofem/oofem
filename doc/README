@@ -83,14 +83,15 @@ OOFEM_DOC_DIR
 [2] Pre-requisites
 ==============================================================================
 The manuals need Sphinx, the Python documentation generator
-(https://www.sphinx-doc.org):
+(https://www.sphinx-doc.org).  The input manual and the top-level index also
+include Markdown pages through MyST.  requirements.txt lists the packages
+needed for the HTML output:
 
-    pip install -U sphinx
+    pip install -U -r requirements.txt
 
-The input manual and the top-level index include Markdown pages through MyST,
-so also:
-
-    pip install -U myst-parser
+The input manual converts its PDF figures to PNG for the HTML output with
+sphinx.ext.imgconverter, which calls ImageMagick (and Ghostscript to read
+PDF); on Ubuntu, the imagemagick and ghostscript packages.
 
 The element library manual draws its figures with TikZ.  They are rendered
 properly when sphinxcontrib-tikz is installed; without it the build still
@@ -144,6 +145,17 @@ contents and search:
 
 The result is in doc/_build/html.  The manuals still build on their own as
 above; the combined site is an addition, not a replacement.
+
+To check that every manual and the combined site build without a single
+warning, as the CI documentation workflow (.github/workflows/docs.yml) does on
+every change to the documentation:
+
+    cd doc
+    make check
+
+It rebuilds everything from scratch (sphinx-build -E) with warnings turned
+into errors, keeps going after a failure, and lists the manuals that failed.
+Fix a warning rather than suppressing it; see [5] for the common ones.
 
 To build the reference manual, in the refman subdirectory:
 
