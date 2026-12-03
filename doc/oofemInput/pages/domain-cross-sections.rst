@@ -283,8 +283,11 @@ Cross section for the 3D lattice elements ``lattice3d`` and ``lattice3dnl``.
     Saint-Venant torsional constant.
 
 :optparam:`shearcoeff{rn}`
-    Shear correction factor.  Alternatively give :param:`shearareay` and
-    :param:`shearareaz`.
+    Shear correction factor, multiplied with the area used by the element.
+    Ignored in the directions for which :param:`shearareay` or
+    :param:`shearareaz` is given.  Defaults: 0.9 for ``shape 1``, 1 for
+    ``shape 3``, and 5/6 for the rectangular section of ``lattice2d``.
+    Not used by the polygon and shell sections of ``lattice3d``.
 
 :optparam:`shearareay{rn}`, :optparam:`shearareaz{rn}`
     Equivalent shear areas.

@@ -632,8 +632,8 @@ void
     this->I2         = pick(CS_InertiaMomentZ, rI);
     this->J          = pick(CS_TorsionConstantX, rIp);
     this->Ip         = rIp;
-    this->shearArea1 = pick(CS_ShearAreaY, kShear * this->area);
-    this->shearArea2 = pick(CS_ShearAreaZ, kShear * this->area);
+    this->shearArea1 = cs->giveShearArea(CS_ShearAreaY, this->area, kShear);
+    this->shearArea2 = cs->giveShearArea(CS_ShearAreaZ, this->area, kShear);
 
     FloatArray s(3), t(3), ref(3);
     ref.resize(3);
@@ -688,8 +688,8 @@ void
     this->I2         = pick(CS_InertiaMomentZ);
     this->J          = pick(CS_TorsionConstantX);
     this->Ip         = this->I1 + this->I2;
-    this->shearArea1 = ( pick(CS_ShearAreaY) > 0.0 ) ? pick(CS_ShearAreaY) : this->area;
-    this->shearArea2 = ( pick(CS_ShearAreaZ) > 0.0 ) ? pick(CS_ShearAreaZ) : this->area;
+    this->shearArea1 = cs->giveShearArea(CS_ShearAreaY, this->area, 1.);
+    this->shearArea2 = cs->giveShearArea(CS_ShearAreaZ, this->area, 1.);
     this->shellB = 0.0;
     this->shellH = 0.0;   // keep isHybridShell() false so the getters return these members
 
