@@ -398,7 +398,7 @@ The damage law has a rather complicated form:
    1- \dfrac{\varepsilon_3}{\eps} \exp \left(- \dfrac{\eps- \varepsilon_1}{\varepsilon_{\rm f} \left[1+ \left(\frac{\eps-\varepsilon_1}{\varepsilon_2}\right)^n\right]}\right) & \mbox{if $\eps > \varepsilon_1$} \end{array} 
    \right\}
 
-The primary model parameters are the uniaxial tensile strength :math:`f_{\rm t}`, the strain at peak stress (under uniaxial tension) :math:`\varepsilon_{\rm p}`, and additional parameters :math:`\varepsilon_1`, :math:`\varepsilon_2` and :math:`n`, which control the post-peak part of the stress-strain law. In the input record, they are denoted by keywords *ft, ep, e1, e2, nd*. Other parameters that appear in (:eq:`eq:damageEvol`) can be derived from the condition of zero slope of the stress-strain curve at :math:`\kappa=\varepsilon_{\rm p}` and from the conditions of stress and stiffness continuity at :math:`\kappa=\varepsilon_1`:
+The primary model parameters are the uniaxial tensile strength :math:`f_{\rm t}`, the strain at peak stress (under uniaxial tension) :math:`\varepsilon_{\rm p}`, and additional parameters :math:`\varepsilon_1`, :math:`\varepsilon_2` and :math:`n`, which control the post-peak part of the stress-strain law. In the input record, they are denoted by keywords *ft, ep, e1, e2, nd*. Other parameters that appear in :eq:`eq:damageEvol` can be derived from the condition of zero slope of the stress-strain curve at :math:`\kappa=\varepsilon_{\rm p}` and from the conditions of stress and stiffness continuity at :math:`\kappa=\varepsilon_1`:
 
 .. math::
    :label: eqparams1
@@ -562,9 +562,9 @@ The model parameters are summarized in :numref:`id_table`. Figure :numref:`idm_s
    |                    | - :param:`n` Poisson's ratio                                                                 |
    |                    | - :param:`tAlpha` thermal expansion coefficient                                              |
    |                    | - :param:`equivstraintype` allows to choose from different definitions of equivalent strain: |
-   |                    |   ; 0 - default = Mazars, eq. (:eq:`mazars`) ; 1 - smooth Rankine, eq.                       |
-   |                    |   (:eq:`rankinesmooth`) ; 2 - scaled energy norm, eq. (:eq:`energynorm`) ; 3 -               |
-   |                    |   modified Mises, eq. (:eq:`modifiedmises`) ; 4 - standard Rankine, eq.                      |
+   |                    |   ; 0 - default = Mazars, eq. :eq:`mazars` ; 1 - smooth Rankine, eq.                         |
+   |                    |   :eq:`rankinesmooth` ; 2 - scaled energy norm, eq. :eq:`energynorm` ; 3 -                   |
+   |                    |   modified Mises, eq. :eq:`modifiedmises` ; 4 - standard Rankine, eq.                        |
    |                    |   (``rankinestandard``) ; 5 - elastic energy based on positive stress ; 6 - elastic          |
    |                    |   energy based on positive strain ; 7 - Griffith criterion eq. (``griffith2``)               |
    |                    | - :param:`k` ratio between uniaxial compressive and tensile strength, needed only if         |
@@ -576,7 +576,7 @@ The model parameters are summarized in :numref:`id_table`. Figure :numref:`idm_s
    |                    |   skft, wf) :math:`\vert` (e0, gf, gft, wk) ; 3 - Hordijk softening (not implemented yet) ;  |
    |                    |   4 - Mazars damage law with parameters At and Bt ; 5 - smooth stress-strain curve with      |
    |                    |   parameters e0 and md ; 6 - disable damage (dummy linear elastic material) ; 7 - extended   |
-   |                    |   smooth damage law (:eq:`eq:damageEvol`) with parameters ft, ep, e1, e2, nd ; 11 -          |
+   |                    |   smooth damage law :eq:`eq:damageEvol` with parameters ft, ep, e1, e2, nd ; 11 -            |
    |                    |   trilinear softening diagram with (e0, w_k, w_r, w_f, f_k, f_r)                             |
    |                    | - :param:`e0` strain at peak stress (for damage laws 0,1,2,3), limit elastic strain (for     |
    |                    |   damage law 4), characteristic strain (for damage law 5)                                    |
@@ -1307,14 +1307,14 @@ If the MDM model is used in its basic form described above, the compressive stre
 
    e_N =  \frac{\eps_{ij}n_in_j}{1-\displaystyle\frac{m}{Ee_0}\sigma_{kk}}
 
-where :math:`m` is a nonnegative parameter that controls the sensitivity to the mean stress, :math:`\sigma_{kk}` is the trace of the stress tensor, and the normalizing factor :math:`Ee_0` is introduced in order to render the parameter :math:`m` dimensionless. Under compressive stress states (characterized by :math:`\sigma_{kk}<0`), the denominator in (:eq:`ee37`) is larger than 1, and the projected strain is reduced, which also leads to a reduction of damage. A typical recommended value of parameter :math:`m` is 0.05.
+where :math:`m` is a nonnegative parameter that controls the sensitivity to the mean stress, :math:`\sigma_{kk}` is the trace of the stress tensor, and the normalizing factor :math:`Ee_0` is introduced in order to render the parameter :math:`m` dimensionless. Under compressive stress states (characterized by :math:`\sigma_{kk}<0`), the denominator in :eq:`ee37` is larger than 1, and the projected strain is reduced, which also leads to a reduction of damage. A typical recommended value of parameter :math:`m` is 0.05.
 
 .. _nonlocal-formulation:
 
 Nonlocal formulation
 """"""""""""""""""""
 
-Nonlocal formulation of the MDM model is based on the averaging of the inverse integrity tensor. This roughly corresponds to the nonlocal isotropic damage model with averaging of the compliance variable :math:`\gamma=\omega/(1-\omega)`, which does not cause any spurious locking effects. In equation (:eq:`ee27`) for the evaluation of the damage effect tensor, the inverse integrity tensor is replaced by its weighted average with components
+Nonlocal formulation of the MDM model is based on the averaging of the inverse integrity tensor. This roughly corresponds to the nonlocal isotropic damage model with averaging of the compliance variable :math:`\gamma=\omega/(1-\omega)`, which does not cause any spurious locking effects. In equation :eq:`ee27` for the evaluation of the damage effect tensor, the inverse integrity tensor is replaced by its weighted average with components
 
 .. math::
    :label: psinl1

@@ -418,7 +418,7 @@ The stress-strain law has the form
 
    \mathbf{s} = \mathbf{D}_{\rm e} \mathbf{e}
 
-where :math:`\mathbf{e}` is a vector of internal forces and moments, :math:`\mathbf{D}_{\rm e}` is the elastic stiffness matrix, and :math:`\mathbf{e}` is a vector of generalized strains obtained from displacement jumps smeared over the element length and rotational components. The model parameters are summarized in Table :numref:`latticeframesteelplastic_table`.
+where :math:`\mathbf{e}` is a vector of internal forces and moments, :math:`\mathbf{D}_{\rm e}` is the elastic stiffness matrix, and :math:`\mathbf{e}` is a vector of generalized strains obtained from displacement jumps smeared over the element length and rotational components. The model parameters are summarized in :numref:`latticeframesteelplastic_table`.
 
 .. table:: Elastic model for 3D lattice based frame elements -- summary.
    :name: latticeframeelastic_table
@@ -471,7 +471,7 @@ The generalised stress-strain law has the form
 
    \mathbf{s} = \mathbf{D}_{\rm e} \left(\mathbf{e} - \mathbf{e}_{\rm p} \right)
 
-where :math:`\mathbf{e}` is a vector of internal forces and moments, :math:`\mathbf{D}_{\rm e}` is the elastic stiffness matrix, :math:`\mathbf{e}` is a vector of generalised strains obtained from displacement jumps smeared over the element length and rotational components, and :math:`\mathbf{e}_{\rm p}` are the plastic strains. The model parameters are summarised in Table :numref:`latticeframesteelplastic_table`.
+where :math:`\mathbf{e}` is a vector of internal forces and moments, :math:`\mathbf{D}_{\rm e}` is the elastic stiffness matrix, :math:`\mathbf{e}` is a vector of generalised strains obtained from displacement jumps smeared over the element length and rotational components, and :math:`\mathbf{e}_{\rm p}` are the plastic strains. The model parameters are summarised in :numref:`latticeframesteelplastic_table`.
 
 .. table:: Plasticity steel model for 3D lattice frame elements -- summary
    :name: latticeframesteelplastic_table
@@ -549,7 +549,7 @@ The generalised stress-strain law has the form
 
    \mathbf{s} = \mathbf{D}_{\rm e} \left(\mathbf{e}-\mathbf{e}_{\rm p} \right)
 
-where :math:`\mathbf{e}` is a vector of internal forces and moments, :math:`\mathbf{D}_{\rm e}` is the elastic stiffness matrix, :math:`\mathbf{e}` is a vector of translation and rotational jumps smeared over the element length and :math:`\mathbf{e}_{\rm p}` are the plastic smeared jumps. The model parameters are summarised in Table :numref:`latticeframesteelplastic_table`.
+where :math:`\mathbf{e}` is a vector of internal forces and moments, :math:`\mathbf{D}_{\rm e}` is the elastic stiffness matrix, :math:`\mathbf{e}` is a vector of translation and rotational jumps smeared over the element length and :math:`\mathbf{e}_{\rm p}` are the plastic smeared jumps. The model parameters are summarised in :numref:`latticeframesteelplastic_table`.
 
 .. table:: Damage Plasticity concrete model for 3D lattice frame elements -- summary
    :widths: 20 94

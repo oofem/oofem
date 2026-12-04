@@ -255,7 +255,7 @@ This material model can describe elastic behavior at large strains. A hyperelast
 
    \rho_0 \psi = \frac{1}{4} \left(K - \frac{2}{3}G \right) \left( J^2 - 2 \ln J - 1 \right) + G \left(\mathbf{E} : \mathbf{I} - \ln J \right)
 
-where :math:`K` is the bulk modulus, :math:`G` is the shear modulus, :math:`J` is the Jacobian (determinant of the deformation gradient, corresponding to the ratio of the current and initial volume), and :math:`\mathbf{E}` is the Green-Lagrange strain. Then, the stress-strain law can be derived from (:eq:`freeEnergy`) as
+where :math:`K` is the bulk modulus, :math:`G` is the shear modulus, :math:`J` is the Jacobian (determinant of the deformation gradient, corresponding to the ratio of the current and initial volume), and :math:`\mathbf{E}` is the Green-Lagrange strain. Then, the stress-strain law can be derived from :eq:`freeEnergy` as
 
 .. math::
 
@@ -302,7 +302,7 @@ The Mooney-Rivlin strain energy function is expressed by
 where :math:`C_1` and :math:`C_2` are material constants, :math:`K` is the bulk modulus, :math:`J` is the Jacobian (determinant of the deformation gradient, corresponding to the ratio of the current and initial volume),  :math:`\bar{I}_1 = J^{-\frac{2}{3}} I_1`, :math:`\bar{I}_2 = J^{-\frac{2}{3}} I_2`, 
 where :math:`I_1` and :math:`I_2` are the first and the second principal invariants of the right Cauchy-Green deformation tensor :math:`\mathbf{C}`.
 Compressible neo-Hookean material model is obtained by setting :math:`C_2 = 0`.
-Then stress-strain law can be derived from (:eq:`freeEnergyMR`) as
+Then stress-strain law can be derived from :eq:`freeEnergyMR` as
 
 .. math::
 
