@@ -49,6 +49,7 @@
 #include "parallelcontext.h"
 #include "unknownnumberingscheme.h"
 #include "convergenceexception.h"
+#include "perfscope.h"
 
 #ifdef __PETSC_MODULE
  #include "petscsolver.h"
@@ -220,6 +221,8 @@ NRSolver :: solve(SparseMtrx &k, FloatArray &R, FloatArray *R0,
 //
 //
 {
+    // timing of the whole nonlinear solution of the step (see perfscope.h)
+    OOFEM_PERF_SCOPE("nr.solve");
     // residual, iteration increment of solution, total external force
     FloatArray rhs, ddX, RT;
     double RRT;
@@ -268,7 +271,10 @@ NRSolver :: solve(SparseMtrx &k, FloatArray &R, FloatArray *R0,
     // cause divergence for some nonlinear problems. Therefore a flag is used to determine if
     // the stiffness should be evaluated before the residual (default yes). /ES
 
-    engngModel->updateComponent(tStep, NonLinearLhs, domain);
+    {
+        OOFEM_PERF_SCOPE("nr.tangent");
+        engngModel->updateComponent(tStep, NonLinearLhs, domain);
+    }
     if ( this->prescribedDofsFlag ) {
         if ( !prescribedEqsInitFlag ) {
             this->initPrescribedEqs();
@@ -280,7 +286,11 @@ NRSolver :: solve(SparseMtrx &k, FloatArray &R, FloatArray *R0,
     for ( nite = 0; ; ++nite ) {
         // Compute the residual
         engngModel->initForNewIteration(domain, tStep, nite, X);
-        engngModel->updateComponent(tStep, InternalRhs, domain);
+        {
+            // internal forces = constitutive evaluation in all integration points
+            OOFEM_PERF_SCOPE("nr.internal");
+            engngModel->updateComponent(tStep, InternalRhs, domain);
+        }
         rhs.beDifferenceOf(RT, F);
 
         if ( this->prescribedDofsFlag ) {
@@ -315,7 +325,10 @@ NRSolver :: solve(SparseMtrx &k, FloatArray &R, FloatArray *R0,
 
         if ( nite > 0 || !mCalcStiffBeforeRes ) {
             if ( ( NR_Mode == nrsolverFullNRM ) || ( ( NR_Mode == nrsolverAccelNRM ) && ( nite % MANRMSteps == 0 ) ) ) {
-                engngModel->updateComponent(tStep, NonLinearLhs, domain);
+                {
+                    OOFEM_PERF_SCOPE("nr.tangent");
+                    engngModel->updateComponent(tStep, NonLinearLhs, domain);
+                }
                 applyConstraintsToStiffness(k);
             }
         }
@@ -329,6 +342,7 @@ NRSolver :: solve(SparseMtrx &k, FloatArray &R, FloatArray *R0,
             //              k.writeToFile("k.txt");
             //            }
 
+            OOFEM_PERF_SCOPE("nr.linsolve");
             linSolver->solve(k, rhs, ddX);
         }
 

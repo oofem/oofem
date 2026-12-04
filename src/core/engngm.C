@@ -50,6 +50,7 @@
 #include "nodalload.h"
 #include "oofemenv.h"
 #include "timer.h"
+#include "perfscope.h"
 #include "dofmanager.h"
 #include "node.h"
 #include "activebc.h"
@@ -467,6 +468,7 @@ EngngModel :: forceEquationNumbering(int id)
     // OUTPUT:
     // sets this->numberOfEquations and this->numberOfPrescribedEquations and returns this value
 
+    OOFEM_PERF_SCOPE("em.numbering");
     Domain *domain = this->giveDomain(id);
     TimeStep *currStep = this->giveCurrentStep();
 
@@ -699,6 +701,8 @@ EngngModel :: updateAttributes(MetaStep *mStep)
 void
 EngngModel :: updateYourself(TimeStep *tStep)
 {
+    // commit of the converged state (dof managers, elements = material statuses)
+    OOFEM_PERF_SCOPE("em.update");
     for ( auto &domain: domainList ) {
 #  ifdef VERBOSE
         VERBOSE_PRINT0( "Updating domain ", domain->giveNumber() )
@@ -762,6 +766,7 @@ EngngModel :: terminate(TimeStep *tStep)
 void
 EngngModel :: doStepOutput(TimeStep *tStep)
 {
+    OOFEM_PERF_SCOPE("em.output");
     // output using output modules (standard text output, ...) followed by export modules
     exportModuleManager.doOutput(tStep);
 }
@@ -964,6 +969,8 @@ EngngModel :: reportOutputAt(OutputWriter &writer, TimeStep *tStep, const Output
 void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAssembler &ma,
                             const UnknownNumberingScheme &s, Domain *domain)
 {
+    // timing of the matrix assembly (element matrices + scatter into the sparse matrix)
+    OOFEM_PERF_SCOPE("asm.matrix");
     IntArray loc;
     FloatMatrix mat, R;
 #ifdef _OPENMP
@@ -1117,6 +1124,7 @@ void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAss
                             Domain *domain)
 // Same as assemble, but with different numbering for rows and columns
 {
+    OOFEM_PERF_SCOPE("asm.matrix");
     IntArray r_loc, c_loc, dofids(0);
     FloatMatrix mat, R;
 #ifdef _OPENMP
@@ -1182,6 +1190,8 @@ void EngngModel :: assembleVector(FloatArray &answer, TimeStep *tStep,
                                   const VectorAssembler &va, ValueModeType mode,
                                   const UnknownNumberingScheme &s, Domain *domain, FloatArray *eNorms)
 {
+    // timing of the vector assembly (internal forces, loads, ...)
+    OOFEM_PERF_SCOPE("asm.vector");
     if ( eNorms ) {
         int maxdofids = domain->giveMaxDofID();
 #ifdef __MPI_PARALLEL_MODE
@@ -2123,6 +2133,8 @@ EngngModel :: terminateAnalysis()
     OOFEM_LOG_FORCED("\n\nANALYSIS FINISHED\n\n\n");
     OOFEM_LOG_FORCED("Real time consumed: %03dh:%02dm:%02ds\n", rhrs, rmin, rsec);
     OOFEM_LOG_FORCED("User time consumed: %03dh:%02dm:%02ds\n", uhrs, umin, usec);
+    // report the times of the computational phases (only if compiled with USE_PERF_SCOPES)
+    OOFEM_PERF_REPORT();
     exportModuleManager.terminate();
 }
 
