@@ -123,6 +123,19 @@ TransientTransportProblem :: initializeFrom(const std::shared_ptr<InputRecord> &
 }
 
 
+void
+TransientTransportProblem :: postInitialize()
+{
+    EngngModel :: postInitialize();
+
+    // Step 1 is at initT + giveDeltaT(1), see giveNextStep.
+    this->setMetaStepFinalTimes(this->initT, false, [this](MetaStep &, int n) {
+        const int nTimes = this->prescribedTimes.giveSize();
+        return ( nTimes > 0 && n > nTimes ) ? 0. : this->giveDeltaT(n);
+    });
+}
+
+
 double TransientTransportProblem :: giveUnknownComponent(ValueModeType mode, TimeStep *tStep, Domain *d, Dof *dof)
 {
     return this->field->giveUnknownValue(dof, mode, tStep);

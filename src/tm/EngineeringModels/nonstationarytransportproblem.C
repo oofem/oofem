@@ -200,6 +200,24 @@ NonStationaryTransportProblem :: giveSolutionStepWhenIcApply(bool force)
 }
 
 
+void
+NonStationaryTransportProblem :: postInitialize()
+{
+    StationaryTransportProblem :: postInitialize();
+
+    // Without nsteps, there is one step for each prescribed time.
+    if ( this->discreteTimes.giveSize() > 0 && this->giveNumberOfMetaSteps() == 1 && this->giveMetaStep(1)->giveNumberOfSteps() == 0 ) {
+        this->giveMetaStep(1)->setNumberOfSteps( this->discreteTimes.giveSize() );
+    }
+
+    // The first step is at initT and step n adds giveDeltaT(n), see giveNextStep.
+    this->setMetaStepFinalTimes(this->initT, true, [this](MetaStep &, int n) {
+        const int nTimes = this->discreteTimes.giveSize();
+        return ( nTimes > 0 && n > nTimes ) ? 0. : this->giveDeltaT(n);
+    });
+}
+
+
 Function *
 NonStationaryTransportProblem :: giveDtFunction()
 // Returns the load-time function of the receiver.

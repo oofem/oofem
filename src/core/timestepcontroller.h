@@ -140,7 +140,8 @@ public:
     int instanciateDefaultMetaStep(const std::shared_ptr<InputRecord> &ir);
     int instanciateMetaSteps(DataReader &dr);
     void initMetaStepAttributes(MetaStep *mStep);
-    int giveMetaStepNumber(double time);
+    /// Returns the meta step which follows the given time (number of meta steps + 1 at the end of the last one).
+    int giveMetaStepNumber(double time, double tolerance);
     void postInitialize();
     void reduceTimeStep();
     void adaptTimeStep(int nIter);
@@ -148,7 +149,7 @@ public:
     int giveNumberOfSteps(){return this->giveCurrentMetaStep()->giveNumberOfSteps();}
 
     
-    int giveFinalTime(){return metaStepList.back().giveFinalTime();}
+    double giveFinalTime(){return metaStepList.back().giveFinalTime();}
     double giveDeltaT(){return this->giveCurrentMetaStep()->giveDeltaT();}
     double giveMinDeltaT(){return this->giveCurrentMetaStep()->giveMinDeltaT();}
     void setDeltaT(double dT){return this->giveCurrentMetaStep()->setDeltaT(dT);}
