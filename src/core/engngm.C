@@ -51,6 +51,7 @@
 #include "oofemenv.h"
 #include "timer.h"
 #include "perfscope.h"
+#include "threadprivatevector.h"
 #include "dofmanager.h"
 #include "node.h"
 #include "activebc.h"
@@ -1442,11 +1443,7 @@ void EngngModel :: assembleVectorFromElements(FloatArray &answer, TimeStep *tSte
 // and assembling every contribution to answer
 //
 {
-    IntArray loc, dofids;
-    FloatMatrix R;
-    FloatArray charVec;
     int nelem = domain->giveNumberOfElements();
-    bool assembleFlag = false;
 
     ///@todo Checking the chartype is not since there could be some other chartype in the future. We need to try and deal with chartype in a better way.
     /// For now, this is the best we can do.
@@ -1456,164 +1453,156 @@ void EngngModel :: assembleVectorFromElements(FloatArray &answer, TimeStep *tSte
     }
 
     this->timer.resumeTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
-    ///@todo Consider using private answer variables and sum them up at the end, but it just might be slower then a shared variable.
+    // Every thread assembles into its own copy of answer (and eNorms), the copies are summed by
+    // acc.reduce() after the parallel region, so the scatter needs no critical section.
+    // The static schedule makes the result reproducible for a given number of threads.
+    ThreadPrivateVector acc(answer, eNorms);
 #ifdef _OPENMP
-#pragma omp parallel for shared(answer, eNorms) private(R, charVec, loc, dofids)
+ #pragma omp parallel num_threads(acc.giveNumberOfThreads())
 #endif
-    for ( int i = 1; i <= nelem; i++ ) {
+    {
+        IntArray loc, dofids;
+        FloatMatrix R;
+        FloatArray charVec;
+        FloatArray &localAnswer = acc.local();
+        FloatArray *localNorms = acc.localNorms();
 
-      Element *element = domain->giveElement(i);
+        // The three loops (element contributions, body loads, boundary loads) are kept separate,
+        // so that the summation order of the serial run is the same as before.
+#ifdef _OPENMP
+ #pragma omp for schedule(static) nowait
+#endif
+        for ( int i = 1; i <= nelem; i++ ) {
+            Element *element = domain->giveElement(i);
 
-        // skip remote elements (these are used as mirrors of remote elements on other domains
-        // when nonlocal constitutive models are used. They introduction is necessary to
-        // allow local averaging on domains without fine grain communication between domains).
-        if ( element->giveParallelMode() == Element_remote ) {
-            continue;
-        }
-
-        if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
-            continue;
-        }
-
-        va.vectorFromElement(charVec, *element, tStep, mode);
-
-        if ( charVec.isNotEmpty() ) {
-            if ( element->giveRotationMatrix(R) ) {
-                charVec.rotatedWith(R, 't');
+            // skip remote elements (these are used as mirrors of remote elements on other domains
+            // when nonlocal constitutive models are used. They introduction is necessary to
+            // allow local averaging on domains without fine grain communication between domains).
+            if ( element->giveParallelMode() == Element_remote ) {
+                continue;
             }
-            va.locationFromElement(loc, *element, s, & dofids);
-#ifdef _OPENMP
-#pragma omp critical
-#endif
-            {
-                answer.assemble(charVec, loc);
-                if ( eNorms ) {
-                    eNorms->assembleSquared(charVec, dofids);
-                }
+
+            if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
+                continue;
             }
-        }
-    }
 
-#ifdef _OPENMP
-#pragma omp parallel for shared(answer, eNorms) private(R, charVec, loc, dofids)
-#endif
-    for ( int i = 1; i <= nelem; i++ ) {
-        Element *element = domain->giveElement(i);
+            va.vectorFromElement(charVec, *element, tStep, mode);
 
-        // skip remote elements (these are used as mirrors of remote elements on other domains
-        // when nonlocal constitutive models are used. They introduction is necessary to
-        // allow local averaging on domains without fine grain communication between domains).
-        if ( element->giveParallelMode() == Element_remote ) {
-            continue;
-        }
-
-        if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
-            continue;
-        }
-
-        // obtain form element its body, surface, edge, and point loads
-        const IntArray& list = element->giveBodyLoadList();
-        if (!list.isEmpty()) {
-          for (int iload=1; iload<=list.giveSize(); iload++) { // loop over body loads
-            BodyLoad *bodyLoad;
-            if ((bodyLoad = dynamic_cast< BodyLoad * >(domain->giveLoad(list.at(iload))))) {
-              charVec.clear();
-              va.vectorFromLoad(charVec, *element, bodyLoad, tStep, mode);
-
-              if ( charVec.isNotEmpty() ) {
+            if ( charVec.isNotEmpty() ) {
                 if ( element->giveRotationMatrix(R) ) {
-                  charVec.rotatedWith(R, 't');
+                    charVec.rotatedWith(R, 't');
                 }
-
                 va.locationFromElement(loc, *element, s, & dofids);
-#ifdef _OPENMP
-#pragma omp critical
-#endif
-                {
-                    answer.assemble(charVec, loc);            
-                    if ( eNorms ) {
-                        eNorms->assembleSquared(charVec, dofids);
-                    }
+                localAnswer.assemble(charVec, loc);
+                if ( localNorms ) {
+                    localNorms->assembleSquared(charVec, dofids);
                 }
-              }
             }
-            
-          } // loop over body load list
-        } // if (!(list = element->giveBodyLoadList()).isEmpty())
-    }
+        }
 
 #ifdef _OPENMP
-#pragma omp parallel for shared(answer, eNorms) private(R, charVec, loc, dofids, assembleFlag)
+ #pragma omp for schedule(static) nowait
 #endif
-    for ( int i = 1; i <= nelem; i++ ) {
-        Element *element = domain->giveElement(i);
+        for ( int i = 1; i <= nelem; i++ ) {
+            Element *element = domain->giveElement(i);
 
-        // skip remote elements (these are used as mirrors of remote elements on other domains
-        // when nonlocal constitutive models are used. They introduction is necessary to
-        // allow local averaging on domains without fine grain communication between domains).
-        if ( element->giveParallelMode() == Element_remote ) {
-            continue;
-        }
-
-        if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
-            continue;
-        }
-
-        // obtain from element its boundaryloads (surface+edge)
-        const IntArray& list2 = element->giveBoundaryLoadList();
-
-        for (int j=1; j<=list2.giveSize()/2; j++) { // loop over boundary loads
-            int iload = list2.at(j * 2 - 1) ;
-            int boundary = list2.at(j * 2);
-            SurfaceLoad *sLoad;
-            EdgeLoad *eLoad;
-            assembleFlag = false;
-            IntArray bNodes;
-
-            if ((eLoad = dynamic_cast< EdgeLoad * >(domain->giveLoad(iload)))) {
-                charVec.clear();
-                va.vectorFromEdgeLoad(charVec, *element, eLoad, boundary, tStep, mode);
-            
-                if ( charVec.isNotEmpty() ) {
-                    //element->giveInterpolation()->boundaryEdgeGiveNodes(bNodes, boundary);
-                    bNodes = element->giveBoundaryEdgeNodes(boundary);
-                    if ( element->computeDofTransformationMatrix(R, bNodes, true) ) {
-                        charVec.rotatedWith(R, 't');
-                    }
-                    assembleFlag = true;
-                }
-            } else if ((sLoad = dynamic_cast< SurfaceLoad * >(domain->giveLoad(iload)))) {
-                charVec.clear();
-                va.vectorFromSurfaceLoad(charVec, *element, sLoad, boundary, tStep, mode);
-            
-                if ( charVec.isNotEmpty() ) {
-                    //element->giveInterpolation()->boundaryGiveNodes(bNodes, boundary);
-                    bNodes = element->giveBoundarySurfaceNodes(boundary);
-                    if ( element->computeDofTransformationMatrix(R, bNodes, true) ) {
-                        charVec.rotatedWith(R, 't');
-                    }
-                    assembleFlag = true;
-                }
-            } else {
-                OOFEM_ERROR ("Unsupported element boundary load type");
+            // skip remote elements (see above)
+            if ( element->giveParallelMode() == Element_remote ) {
+                continue;
             }
 
-            if ( assembleFlag ) {
-                // assemble the contribution
-                va.locationFromElementNodes(loc, *element, bNodes, s, & dofids);
-#ifdef _OPENMP
-#pragma omp critical
-#endif
-                {
-                    answer.assemble(charVec, loc);
-                    if ( eNorms ) {
-                        eNorms->assembleSquared(charVec, dofids);
+            if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
+                continue;
+            }
+
+            // obtain form element its body, surface, edge, and point loads
+            const IntArray &list = element->giveBodyLoadList();
+            for ( int iload = 1; iload <= list.giveSize(); iload++ ) { // loop over body loads
+                BodyLoad *bodyLoad;
+                if ( ( bodyLoad = dynamic_cast< BodyLoad * >( domain->giveLoad( list.at(iload) ) ) ) ) {
+                    charVec.clear();
+                    va.vectorFromLoad(charVec, *element, bodyLoad, tStep, mode);
+
+                    if ( charVec.isNotEmpty() ) {
+                        if ( element->giveRotationMatrix(R) ) {
+                            charVec.rotatedWith(R, 't');
+                        }
+
+                        va.locationFromElement(loc, *element, s, & dofids);
+                        localAnswer.assemble(charVec, loc);
+                        if ( localNorms ) {
+                            localNorms->assembleSquared(charVec, dofids);
+                        }
                     }
                 }
-            } // end loop over lement boundary loads
+            } // loop over body load list
         }
 
-    } // end loop over elements
+#ifdef _OPENMP
+ #pragma omp for schedule(static) nowait
+#endif
+        for ( int i = 1; i <= nelem; i++ ) {
+            Element *element = domain->giveElement(i);
+
+            // skip remote elements (see above)
+            if ( element->giveParallelMode() == Element_remote ) {
+                continue;
+            }
+
+            if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
+                continue;
+            }
+
+            // obtain from element its boundaryloads (surface+edge)
+            const IntArray &list2 = element->giveBoundaryLoadList();
+
+            for ( int j = 1; j <= list2.giveSize() / 2; j++ ) { // loop over boundary loads
+                int iload = list2.at(j * 2 - 1);
+                int boundary = list2.at(j * 2);
+                SurfaceLoad *sLoad;
+                EdgeLoad *eLoad;
+                bool assembleFlag = false;
+                IntArray bNodes;
+
+                if ( ( eLoad = dynamic_cast< EdgeLoad * >( domain->giveLoad(iload) ) ) ) {
+                    charVec.clear();
+                    va.vectorFromEdgeLoad(charVec, *element, eLoad, boundary, tStep, mode);
+
+                    if ( charVec.isNotEmpty() ) {
+                        bNodes = element->giveBoundaryEdgeNodes(boundary);
+                        if ( element->computeDofTransformationMatrix(R, bNodes, true) ) {
+                            charVec.rotatedWith(R, 't');
+                        }
+                        assembleFlag = true;
+                    }
+                } else if ( ( sLoad = dynamic_cast< SurfaceLoad * >( domain->giveLoad(iload) ) ) ) {
+                    charVec.clear();
+                    va.vectorFromSurfaceLoad(charVec, *element, sLoad, boundary, tStep, mode);
+
+                    if ( charVec.isNotEmpty() ) {
+                        bNodes = element->giveBoundarySurfaceNodes(boundary);
+                        if ( element->computeDofTransformationMatrix(R, bNodes, true) ) {
+                            charVec.rotatedWith(R, 't');
+                        }
+                        assembleFlag = true;
+                    }
+                } else {
+                    OOFEM_ERROR("Unsupported element boundary load type");
+                }
+
+                if ( assembleFlag ) {
+                    // assemble the contribution
+                    va.locationFromElementNodes(loc, *element, bNodes, s, & dofids);
+                    localAnswer.assemble(charVec, loc);
+                    if ( localNorms ) {
+                        localNorms->assembleSquared(charVec, dofids);
+                    }
+                }
+            } // end loop over element boundary loads
+        } // end loop over elements
+    } // end of parallel region
+
+    acc.reduce();
 
     this->timer.pauseTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
 }
