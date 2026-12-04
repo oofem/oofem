@@ -5499,7 +5499,8 @@ ConcreteDPM2::computePlaneStressNumericalTangent(GaussPoint *gp, TimeStep *tStep
     auto status = static_cast< ConcreteDPM2Status * >( giveStatus(gp) );
     FloatArray s6 = status->giveTempStrainVector();
     const FloatArrayF< 3 >strain = { s6.at(1), s6.at(2), s6.at(6) };
-    const double dl = this->numTangentPert;
+    // numtangentpert is relative to e0 = ft/E, as in the 3d and 1d paths.
+    const double dl = this->numTangentPert * this->e0;
 
     FloatMatrixF< 3, 3 >answer;
     for ( int j = 1; j <= 3; j++ ) {
