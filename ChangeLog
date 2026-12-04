@@ -1,4 +1,9 @@
 2026-12-02 Peter Grassl
+	* CDPM2: 3D and 1D with consistent tangent, 1D return, subincrementation, rate-dependent strength; new CDPM2F
+	* Changed results: default hp is 0.01 (before 0.5); 3D results change slightly (Ag/Bg as in the paper, subincrementation)
+	* Plane stress with sratetype > 0 now stops with an error; use oldps 1
+	* eratetype 2 is no longer available; use erateexp between 0 and 1
+	* numtangentpert is relative to ft/E (default 1e-4)
 	* lm: lattice2d as 2d Timoshenko frame, latticelink2d, ContinuumFrameNode on triangles
 	* Changed defaults: latticeslip a2 and a3 default to a1 (before 1); LatticeCS shape 1 with area and without shearcoeff uses 0.9A as shear area (before A)
 	* Removed bondlink3dtruss; use intelpoint with linkslip
