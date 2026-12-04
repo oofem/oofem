@@ -1611,9 +1611,6 @@ void
 EngngModel :: assembleExtrapolatedForces(FloatArray &answer, TimeStep *tStep, CharType type, Domain *domain)
 {
     // Simply assembles contributions from each element in domain
-    IntArray loc;
-    FloatArray charVec, delta_u;
-    FloatMatrix charMatrix, R;
     int nelems = domain->giveNumberOfElements();
     EModelDefaultEquationNumbering dn;
 
@@ -1622,64 +1619,69 @@ EngngModel :: assembleExtrapolatedForces(FloatArray &answer, TimeStep *tStep, Ch
 
     this->timer.resumeTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
 
+    // thread-private copies of answer, summed after the parallel region (see assembleVectorFromElements)
+    ThreadPrivateVector acc(answer, nullptr);
 #ifdef _OPENMP
-//#pragma omp parallel for shared(answer) private(R, charMatrix, charVec, loc, delta_u)
+ #pragma omp parallel num_threads(acc.giveNumberOfThreads())
 #endif
-    for ( int i = 1; i <= nelems; i++ ) {
-        Element *element = domain->giveElement(i);
+    {
+        IntArray loc;
+        FloatArray charVec, delta_u, tmp;
+        FloatMatrix charMatrix, R;
+        FloatArray &localAnswer = acc.local();
 
-        // Skip remote elements (these are used as mirrors of remote elements on other domains
-        // when nonlocal constitutive models are used. Their introduction is necessary to
-        // allow local averaging on domains without fine grain communication between domains).
-        if ( element->giveParallelMode() == Element_remote ) {
-            continue;
-        }
+#ifdef _OPENMP
+ #pragma omp for schedule(static) nowait
+#endif
+        for ( int i = 1; i <= nelems; i++ ) {
+            Element *element = domain->giveElement(i);
 
-        if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
-            continue;
-        }
+            // Skip remote elements (these are used as mirrors of remote elements on other domains
+            // when nonlocal constitutive models are used. Their introduction is necessary to
+            // allow local averaging on domains without fine grain communication between domains).
+            if ( element->giveParallelMode() == Element_remote ) {
+                continue;
+            }
+
+            if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
+                continue;
+            }
 
             element->giveLocationArray(loc, dn);
 
-        // Take the tangent from the previous step
-        ///@todo This is not perfect. It is probably no good for viscoelastic materials, and possibly other scenarios that are rate dependent
-        ///(tangent will be computed for the previous step, with whatever deltaT it had)
+            // Take the tangent from the previous step
+            ///@todo This is not perfect. It is probably no good for viscoelastic materials, and possibly other scenarios that are rate dependent
+            ///(tangent will be computed for the previous step, with whatever deltaT it had)
 
-        element->giveCharacteristicMatrix(charMatrix, type, tStep);
-        if ( charMatrix.isNotEmpty() ) {
-            ///@note Temporary work-around for active b.c. used in multiscale (it can't support VM_Incremental easily).
-            
+            element->giveCharacteristicMatrix(charMatrix, type, tStep);
+            if ( charMatrix.isNotEmpty() ) {
+                ///@note Temporary work-around for active b.c. used in multiscale (it can't support VM_Incremental easily).
 #if 0
-            element->computeVectorOf(VM_Incremental, tStep, delta_u);
+                element->computeVectorOf(VM_Incremental, tStep, delta_u);
 #else
-            element->computeVectorOf(VM_Total, tStep, delta_u);
-            FloatArray tmp;
+                element->computeVectorOf(VM_Total, tStep, delta_u);
 
-            if ( tStep->isTheFirstStep() ) {
-                tmp = delta_u;
-                tmp.zero();
-            } else {
-                element->computeVectorOf(VM_Total, tStep->givePreviousStep(), tmp);
-            }
+                if ( tStep->isTheFirstStep() ) {
+                    tmp = delta_u;
+                    tmp.zero();
+                } else {
+                    element->computeVectorOf(VM_Total, tStep->givePreviousStep(), tmp);
+                }
 
-            delta_u.subtract(tmp);
+                delta_u.subtract(tmp);
 #endif
 
-            charVec.beProductOf(charMatrix, delta_u);
-            if ( element->giveRotationMatrix(R) ) {
-                charVec.rotatedWith(R, 't');
-            }
+                charVec.beProductOf(charMatrix, delta_u);
+                if ( element->giveRotationMatrix(R) ) {
+                    charVec.rotatedWith(R, 't');
+                }
 
-            ///@todo Deal with element deactivation and reactivation properly.
-#ifdef _OPENMP
-#pragma omp critical
-#endif
-            {
-                answer.assemble(charVec, loc);
+                ///@todo Deal with element deactivation and reactivation properly.
+                localAnswer.assemble(charVec, loc);
             }
         }
     }
-
+    acc.reduce();
 
     this->timer.pauseTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
 }
@@ -1689,9 +1691,6 @@ void
 EngngModel :: assemblePrescribedExtrapolatedForces(FloatArray &answer, TimeStep *tStep, CharType type, Domain *domain)
 {
     // Simply assembles contributions from each element in domain
-    IntArray loc;
-    FloatArray charVec, delta_u;
-    FloatMatrix charMatrix, R;
     int nelems = domain->giveNumberOfElements();
     EModelDefaultEquationNumbering dn;
 
@@ -1700,45 +1699,53 @@ EngngModel :: assemblePrescribedExtrapolatedForces(FloatArray &answer, TimeStep 
 
     this->timer.resumeTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
 
+    // thread-private copies of answer, summed after the parallel region (see assembleVectorFromElements)
+    ThreadPrivateVector acc(answer, nullptr);
 #ifdef _OPENMP
-//#pragma omp parallel for shared(answer) private(R, charMatrix, charVec, loc, delta_u)
+ #pragma omp parallel num_threads(acc.giveNumberOfThreads())
 #endif
-    for ( int i = 1; i <= nelems; i++ ) {
-        Element *element = domain->giveElement(i);
+    {
+        IntArray loc;
+        FloatArray charVec, delta_u;
+        FloatMatrix charMatrix, R;
+        FloatArray &localAnswer = acc.local();
 
-        // Skip remote elements (these are used as mirrors of remote elements on other domains
-        // when nonlocal constitutive models are used. Their introduction is necessary to
-        // allow local averaging on domains without fine grain communication between domains).
-        if ( element->giveParallelMode() == Element_remote ) {
-            continue;
-        }
+#ifdef _OPENMP
+ #pragma omp for schedule(static) nowait
+#endif
+        for ( int i = 1; i <= nelems; i++ ) {
+            Element *element = domain->giveElement(i);
 
-        if ( !element->isActivated(tStep) ) {
-            continue;
-        }
-
-        element->giveLocationArray(loc, dn);
-
-        // Take the tangent from the previous step
-        ///@todo This is not perfect. It is probably no good for viscoelastic materials, and possibly other scenarios that are rate dependent
-        ///(tangent will be computed for the previous step, with whatever deltaT it had)
-        element->giveCharacteristicMatrix(charMatrix, type, tStep);
-        element->computeVectorOfPrescribed(VM_Incremental, tStep, delta_u);
-        if ( charMatrix.isNotEmpty() ) {
-            charVec.beProductOf(charMatrix, delta_u);
-            if ( element->giveRotationMatrix(R) ) {
-                charVec.rotatedWith(R, 't');
+            // Skip remote elements (these are used as mirrors of remote elements on other domains
+            // when nonlocal constitutive models are used. Their introduction is necessary to
+            // allow local averaging on domains without fine grain communication between domains).
+            if ( element->giveParallelMode() == Element_remote ) {
+                continue;
             }
 
-            ///@todo Deal with element deactivation and reactivation properly.
-    #ifdef _OPENMP
-    #pragma omp critical
-    #endif
-            {
-                answer.assemble(charVec, loc);
+            if ( !element->isActivated(tStep) ) {
+                continue;
+            }
+
+            element->giveLocationArray(loc, dn);
+
+            // Take the tangent from the previous step
+            ///@todo This is not perfect. It is probably no good for viscoelastic materials, and possibly other scenarios that are rate dependent
+            ///(tangent will be computed for the previous step, with whatever deltaT it had)
+            element->giveCharacteristicMatrix(charMatrix, type, tStep);
+            element->computeVectorOfPrescribed(VM_Incremental, tStep, delta_u);
+            if ( charMatrix.isNotEmpty() ) {
+                charVec.beProductOf(charMatrix, delta_u);
+                if ( element->giveRotationMatrix(R) ) {
+                    charVec.rotatedWith(R, 't');
+                }
+
+                ///@todo Deal with element deactivation and reactivation properly.
+                localAnswer.assemble(charVec, loc);
             }
         }
     }
+    acc.reduce();
 
     this->timer.pauseTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
 }
