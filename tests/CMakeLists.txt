@@ -233,6 +233,37 @@ else ()
     add_custom_target (partests   COMMAND ${CMAKE_CTEST_COMMAND} "-R" "^partest")
     add_custom_target (benchmarks COMMAND ${CMAKE_CTEST_COMMAND} "-j${N}" "-R" "^benchmark")
 endif ()
+
+# Performance benchmarks (tools/bench, see tools/bench/README.md)
+if (BUILD_PERF_BENCH AND Python3_Interpreter_FOUND)
+    set (bench_dir "${oofem_SOURCE_DIR}/tools/bench")
+    set (bench_work "${CMAKE_BINARY_DIR}/bench")
+    # Smoke tests: small cubes solved with 1 and 2 threads; the scripts must work and the results
+    # of both thread counts must agree (different summation order -> small differences allowed)
+    set (bench_elems "")
+    if (USE_SM)
+        list (APPEND bench_elems lspace ltrspace)
+    endif ()
+    if (USE_MPM)
+        list (APPEND bench_elems tmbrick11)
+    endif ()
+    foreach (elem ${bench_elems})
+        set (case "${elem}_n4_skyline_mnr")
+        add_test (NAME "tools/bench/${elem}"
+                  WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+                  COMMAND bash -c "rm -rf ${bench_work}/smoke/${case} && ${Python3_EXECUTABLE} -I ${bench_dir}/run_bench.py --oofem $<TARGET_FILE:oofem> --elem ${elem} --n 4 --threads 1 2 --repeat 1 --workdir ${bench_work}/smoke -o ${bench_work}/smoke/records.jsonl && ${Python3_EXECUTABLE} -I ${bench_dir}/compare.py results ${bench_work}/smoke/${case}/results_t1_r0.jsonl ${bench_work}/smoke/${case}/results_t2_r0.jsonl --rtol 1e-10")
+        set_tests_properties ("tools/bench/${elem}" PROPERTIES LABELS "perf")
+    endforeach ()
+    # Baseline grid (long running): cmake --build . --target bench
+    # Sizes are limited by the default skyline solver (memory and factorization time grow fast).
+    add_custom_target (bench
+        COMMAND ${Python3_EXECUTABLE} -I ${bench_dir}/run_bench.py --oofem $<TARGET_FILE:oofem>
+                --elem ${bench_elems} --n 8 12 16 --threads 1 4 8 --repeat 3
+                --workdir ${bench_work}/grid -o ${bench_work}/records.jsonl
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+        DEPENDS oofem
+        USES_TERMINAL)
+endif ()
 endif(USE_OOFEM_EXE)
 
 ######################## Tests of Python bindings ########################################

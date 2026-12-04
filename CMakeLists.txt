@@ -132,6 +132,7 @@ option (USE_MFRONT "Build shared library" OFF)
 
 option (BUILD_EXTRA_BENCHMARKS "Build benchmark target" OFF)
 mark_as_advanced(BUILD_EXTRA_BENCHMARKS)
+option (BUILD_PERF_BENCH "Register performance benchmark smoke tests (ctest -L perf) and the bench target, see tools/bench" OFF)
 option (BUILD_EXTRA_EXAMPLES "Build examples (beam2d_1)" OFF)
 mark_as_advanced(BUILD_EXTRA_EXAMPLES)
 option (BUILD_EXTRA_HEXGRID "Build hexgrid" OFF)
