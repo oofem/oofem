@@ -53,7 +53,8 @@ namespace oofem {
  * copies to the global vector. The copies are summed in the order of thread numbers, so for a given
  * number of threads and a static loop schedule the result does not depend on the run-time
  * scheduling of the threads (unlike the assembly in a critical section, whose summation order
- * varies from run to run).
+ * varies from run to run). With a dynamic schedule the assignment of loop iterations to threads,
+ * and thus the rounding of the sums, may differ from run to run.
  *
  * When only one thread is available (or OpenMP is not used), local() returns the global vector
  * itself and no copies are made, so the serial result is bitwise identical to direct assembly.
@@ -69,7 +70,7 @@ namespace oofem {
  * {
  *     FloatArray &a = acc.local();
  *     FloatArray *n = acc.localNorms();
- *     #pragma omp for schedule(static) nowait
+ *     #pragma omp for schedule(runtime) nowait
  *     for ( int i = 1; i <= nelem; i++ ) { ...; a.assemble(fe, loc); }
  * }
  * acc.reduce();

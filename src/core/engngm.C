@@ -1455,7 +1455,9 @@ void EngngModel :: assembleVectorFromElements(FloatArray &answer, TimeStep *tSte
     this->timer.resumeTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
     // Every thread assembles into its own copy of answer (and eNorms), the copies are summed by
     // acc.reduce() after the parallel region, so the scatter needs no critical section.
-    // The static schedule makes the result reproducible for a given number of threads.
+    // The loop schedule is taken from OMP_SCHEDULE (schedule(runtime)): a dynamic schedule (the
+    // default of libgomp) balances the load on hybrid CPUs with cores of different speed, while
+    // OMP_SCHEDULE=static makes the result bitwise reproducible for a given number of threads.
     ThreadPrivateVector acc(answer, eNorms);
 #ifdef _OPENMP
  #pragma omp parallel num_threads(acc.giveNumberOfThreads())
@@ -1470,7 +1472,7 @@ void EngngModel :: assembleVectorFromElements(FloatArray &answer, TimeStep *tSte
         // The three loops (element contributions, body loads, boundary loads) are kept separate,
         // so that the summation order of the serial run is the same as before.
 #ifdef _OPENMP
- #pragma omp for schedule(static) nowait
+ #pragma omp for schedule(runtime) nowait
 #endif
         for ( int i = 1; i <= nelem; i++ ) {
             Element *element = domain->giveElement(i);
@@ -1501,7 +1503,7 @@ void EngngModel :: assembleVectorFromElements(FloatArray &answer, TimeStep *tSte
         }
 
 #ifdef _OPENMP
- #pragma omp for schedule(static) nowait
+ #pragma omp for schedule(runtime) nowait
 #endif
         for ( int i = 1; i <= nelem; i++ ) {
             Element *element = domain->giveElement(i);
@@ -1539,7 +1541,7 @@ void EngngModel :: assembleVectorFromElements(FloatArray &answer, TimeStep *tSte
         }
 
 #ifdef _OPENMP
- #pragma omp for schedule(static) nowait
+ #pragma omp for schedule(runtime) nowait
 #endif
         for ( int i = 1; i <= nelem; i++ ) {
             Element *element = domain->giveElement(i);
@@ -1631,7 +1633,7 @@ EngngModel :: assembleExtrapolatedForces(FloatArray &answer, TimeStep *tStep, Ch
         FloatArray &localAnswer = acc.local();
 
 #ifdef _OPENMP
- #pragma omp for schedule(static) nowait
+ #pragma omp for schedule(runtime) nowait
 #endif
         for ( int i = 1; i <= nelems; i++ ) {
             Element *element = domain->giveElement(i);
@@ -1711,7 +1713,7 @@ EngngModel :: assemblePrescribedExtrapolatedForces(FloatArray &answer, TimeStep 
         FloatArray &localAnswer = acc.local();
 
 #ifdef _OPENMP
- #pragma omp for schedule(static) nowait
+ #pragma omp for schedule(runtime) nowait
 #endif
         for ( int i = 1; i <= nelems; i++ ) {
             Element *element = domain->giveElement(i);
