@@ -177,6 +177,7 @@ option (USE_OOFEM_EXE "Build oofem executable" ON)
 OPTION (USE_EIGEN "Use Eigen instead of home-made array classes (experimental)" OFF)
 OPTION (USE_XML "Reader for XML input format (requires pugixml)" ON)
 OPTION (USE_TRACE_FIELDS "Allow tracing field access by setting OOFEM_TRACE_FIELDS_CSV env var" OFF)
+OPTION (USE_PERF_SCOPES "Time coarse computational phases (assembly, solve, ...), see src/core/perfscope.h" OFF)
 
 if (USE_MPI_PARALLEL)
     add_definitions (-D__MPI_PARALLEL_MODE)
@@ -354,6 +355,11 @@ endif()
 
 if (USE_TRACE_FIELDS)
     add_definitions(-D_USE_TRACE_FIELDS)
+endif()
+
+# Timing of computational phases reported at the end of the analysis (see src/core/perfscope.h)
+if (USE_PERF_SCOPES)
+    add_definitions(-D__PERF_SCOPES)
 endif()
 
 
