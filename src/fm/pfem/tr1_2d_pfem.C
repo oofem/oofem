@@ -189,7 +189,8 @@ TR1_2D_PFEM :: computeEdgeBCSubVectorAt(FloatArray &answer, Load *load, int iEdg
             if ( boundaryLoad->giveFormulationType() == Load :: FT_Entity ) {         // Edge load in xi-eta system
                 boundaryLoad->computeValueAt(t, atTime, lcoords, VM_Total);
             } else {   // Edge load in x-y system
-                FloatArray gcoords;
+                // edgeLocal2global returns Coordinates (fixed size); computeValueAt takes it as FloatArray
+                Coordinates gcoords;
                 this->pressureInterpolation.edgeLocal2global( gcoords, iEdge, lcoords, FEIElementGeometryWrapper(this) );
                 boundaryLoad->computeValueAt(t, atTime, gcoords, VM_Total);
             }
