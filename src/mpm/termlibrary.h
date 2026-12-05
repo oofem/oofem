@@ -84,7 +84,7 @@ class BTSigTerm : public Term {
      * @param cell 
      * @param coords 
      */
-    void grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const Element& cell, const FloatArray& coords, const MaterialMode mmode) const  ;
+    void grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const MPElement& cell, GaussPoint* gp, const MaterialMode mmode) const  ;
     
 };
 
@@ -127,7 +127,7 @@ class gNTfTerm : public Term {
      * @param cell 
      * @param coords 
      */
-    void grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const Element& cell, const FloatArray& coords) const ;
+    void grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const MPElement& cell, GaussPoint* gp) const ;
     
 };
 
@@ -176,7 +176,7 @@ class BTamNTerm : public GenericCellTerm {
      * @param cell 
      * @param coords 
      */
-    void grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const Element& cell, const FloatArray& coords, const MaterialMode mmode) const ;
+    void grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const MPElement& cell, GaussPoint* gp, const MaterialMode mmode) const ;
     
 };
 
@@ -228,7 +228,7 @@ class NTamTBTerm : public GenericCellTerm {
      * @param cell 
      * @param coords 
      */
-    void grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const Element& cell, const FloatArray& coords, const MaterialMode mmode) const ;
+    void grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const MPElement& cell, GaussPoint* gp, const MaterialMode mmode) const ;
     
 };
 

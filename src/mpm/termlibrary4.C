@@ -76,8 +76,7 @@ dnTaN::dnTaN (const Variable *testField, const Variable* unknownField, FieldPtr 
 void dnTaN::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp, TimeStep* tstep) const  {
     FloatArray n, lc,a;
     Coordinates gc;
-    FloatMatrix dndx;
-    MPElement::evaldNdx(dndx, this->testField->interpolation, e, gp->giveNaturalCoordinates());
+    const FloatMatrix &dndx = e.evaldNdx(this->testField->interpolation, gp); // kept per thread, see MPElement::evaldNdx
     this->field->interpolation->evalN(n, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     FloatMatrix nm=FloatMatrix::fromArray(n, true), anm;
     int nsd = this->field->interpolation->giveNsd(e.giveGeometryType());
@@ -98,8 +97,7 @@ void dnTaN::evaluate_lin_add (FloatMatrix& answer, double factor, MPElement& e, 
     // dN/dx a N^T is the outer product of dN/dx a and N: accumulated directly
     FloatArray n, a, dndxa;
     Coordinates gc;
-    FloatMatrix dndx;
-    MPElement::evaldNdx(dndx, this->testField->interpolation, e, gp->giveNaturalCoordinates());
+    const FloatMatrix &dndx = e.evaldNdx(this->testField->interpolation, gp); // kept per thread, see MPElement::evaldNdx
     this->field->interpolation->evalN(n, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     e.getGeometryInterpolation()->local2global(gc, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     this->velocity->evaluateAt(a, gc, VM_Total, tstep);

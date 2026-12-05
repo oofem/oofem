@@ -41,6 +41,7 @@
 #include "dofiditem.h"
 #include "unknownnumberingscheme.h"
 #include <algorithm>
+#include <deque>
 
 namespace oofem {
 
@@ -146,31 +147,141 @@ Term::initializeFrom(const std::shared_ptr<InputRecord> &ir, EngngModel* problem
 }
 
 
-void
-MPElement::evaldNdx(FloatMatrix &answer, const FEInterpolation *interpol, const Element &cell, const FloatArray &lcoords)
-{
-    // Inside an evaluation scope of the cell the terms of one element evaluation share dN/dx: memoised per
-    // interpolation and point. The key compares the coordinate values, so any caller gets the result for the
-    // point it asks for (the geometry of the cell does not change within the scope).
-    const MPElement *mpcell = dynamic_cast< const MPElement * >( &cell );
-    const int nlc = lcoords.giveSize();
-    if ( mpcell && mpcell->geometryMemoDepth > 0 && nlc <= 3 ) {
-        for ( const auto &entry : mpcell->dNdxMemo ) {
-            if ( entry.interpol == interpol && entry.nlcoords == nlc &&
-                 std::equal(lcoords.begin(), lcoords.end(), entry.lcoords.begin()) ) {
-                answer.resize(entry.rows, entry.cols);
-                std::copy_n(mpcell->dNdxPool.begin() + entry.offset, entry.rows * entry.cols, answer.givePointer());
-                return;
-            }
+namespace {
+/**
+ * dN/dx and the volume measure kept per thread for the element evaluation in progress (see MPElement::evaldNdx with an
+ * integration point and MPElement::computeVolumeAround): tables of slots, indexed by the point number, per
+ * (interpolation, integration rule) and per integration rule. The tables are reused for the next element; deques keep
+ * the dN/dx slots in place when they grow, so references to them stay valid.
+ */
+struct GeometryMemo {
+    struct DNdxTable {
+        const FEInterpolation *interpol = nullptr;
+        const IntegrationRule *rule = nullptr;
+        std::deque< FloatMatrix > dndx;
+        std::vector< char > valid;
+    };
+    struct VolumeTable {
+        const IntegrationRule *rule = nullptr;
+        std::vector< double > dV;
+        std::vector< char > valid;
+    };
+    const MPElement *element = nullptr;
+    unsigned long epoch = 0;
+    std::deque< DNdxTable > dndxTables;
+    std::size_t dndxUsed = 0; // tables assigned in the current evaluation
+    std::vector< VolumeTable > volumeTables;
+    std::size_t volumeUsed = 0;
+    /// Starts using the tables for given evaluation of element, unless they already are.
+    void prepare(const MPElement *e, unsigned long ep) {
+        if ( element != e || epoch != ep ) {
+            element = e;
+            epoch = ep;
+            dndxUsed = 0;
+            volumeUsed = 0;
         }
-        computeDNdx(answer, interpol, cell, mpcell, lcoords);
-        DNdxEntry entry { interpol, {}, nlc, answer.giveNumberOfRows(), answer.giveNumberOfColumns(), mpcell->dNdxPool.size() };
-        std::copy(lcoords.begin(), lcoords.end(), entry.lcoords.begin());
-        mpcell->dNdxPool.insert(mpcell->dNdxPool.end(), answer.givePointer(), answer.givePointer() + entry.rows * entry.cols);
-        mpcell->dNdxMemo.push_back(entry);
-        return;
     }
-    computeDNdx(answer, interpol, cell, mpcell, lcoords);
+};
+thread_local GeometryMemo threadGeometryMemo;
+thread_local unsigned long lastEvaluationEpoch = 0;
+} // end anonymous namespace
+
+
+unsigned long
+MPElement::newEvaluationEpoch()
+{
+    return ++lastEvaluationEpoch;
+}
+
+
+const FloatMatrix &
+MPElement::evaldNdx(const FEInterpolation *interpol, GaussPoint *gp) const
+{
+    GeometryMemo &memo = threadGeometryMemo;
+    memo.prepare(this, this->evaluationEpoch);
+    const IntegrationRule *rule = gp->giveIntegrationRule();
+    GeometryMemo::DNdxTable *table = nullptr;
+    for ( std::size_t i = 0; i < memo.dndxUsed; i++ ) {
+        if ( memo.dndxTables [ i ].interpol == interpol && memo.dndxTables [ i ].rule == rule ) {
+            table = & memo.dndxTables [ i ];
+            break;
+        }
+    }
+    if ( !table ) {
+        if ( memo.dndxUsed == memo.dndxTables.size() ) {
+            memo.dndxTables.emplace_back();
+        }
+        table = & memo.dndxTables [ memo.dndxUsed++ ];
+        table->interpol = interpol;
+        table->rule = rule;
+        std::fill(table->valid.begin(), table->valid.end(), 0);
+    }
+    std::size_t index = gp->giveNumber() - 1;
+    if ( index >= table->dndx.size() ) {
+        table->dndx.resize(index + 1);
+        table->valid.resize(index + 1, 0);
+    }
+    FloatMatrix &slot = table->dndx [ index ];
+    if ( !table->valid [ index ] ) {
+        computeDNdx(slot, interpol, *this, this, gp->giveNaturalCoordinates());
+        // reused only within a scope and for the receiver's own rules, see reusesSlotsOf
+        table->valid [ index ] = this->reusesSlotsOf(rule);
+    }
+    return slot;
+}
+
+
+bool
+MPElement::reusesSlotsOf(const IntegrationRule *rule) const
+{
+    // Only within an evaluation scope (outside, nothing marks the end of an evaluation) and for the receiver's own
+    // integration rules, which persist during the evaluation: the address of a temporary (e.g. boundary) rule may be
+    // taken by another one with different points.
+    if ( this->evaluationDepth == 0 ) {
+        return false;
+    }
+    for ( const auto &ir : this->integrationRulesArray ) {
+        if ( ir.get() == rule ) {
+            return true;
+        }
+    }
+    return false;
+}
+
+
+double
+MPElement::computeVolumeAround(GaussPoint *igp)
+{
+    // kept per thread per (integration rule, point), like dN/dx (see evaldNdx), so that the terms of one element
+    // evaluation integrated with the same points share it
+    GeometryMemo &memo = threadGeometryMemo;
+    memo.prepare(this, this->evaluationEpoch);
+    const IntegrationRule *rule = igp->giveIntegrationRule();
+    GeometryMemo::VolumeTable *table = nullptr;
+    for ( std::size_t i = 0; i < memo.volumeUsed; i++ ) {
+        if ( memo.volumeTables [ i ].rule == rule ) {
+            table = & memo.volumeTables [ i ];
+            break;
+        }
+    }
+    if ( !table ) {
+        if ( memo.volumeUsed == memo.volumeTables.size() ) {
+            memo.volumeTables.emplace_back();
+        }
+        table = & memo.volumeTables [ memo.volumeUsed++ ];
+        table->rule = rule;
+        std::fill(table->valid.begin(), table->valid.end(), 0);
+    }
+    std::size_t index = igp->giveNumber() - 1;
+    if ( index >= table->dV.size() ) {
+        table->dV.resize(index + 1);
+        table->valid.resize(index + 1, 0);
+    }
+    if ( !table->valid [ index ] ) {
+        table->dV [ index ] = igp->giveWeight() * this->getGeometryInterpolation()->giveTransformationJacobian(igp->giveNaturalCoordinates(), FEIElementGeometryWrapper(this) );
+        table->valid [ index ] = this->reusesSlotsOf(rule);
+    }
+    return table->dV [ index ];
 }
 
 
@@ -232,9 +343,8 @@ MPElement::computeGradSymMatrixAt(FloatMatrix &answer, const Variable *v, GaussP
     const int nnodes = interpol->giveNumberOfNodes( this->giveGeometryType() );
     const int ndofs = v->size;
 
-    // matrix of shape function derivatives; entry (i,j) is dNi/dxj
-    FloatMatrix dndx;
-    MPElement::evaldNdx( dndx, interpol, *this, gp->giveNaturalCoordinates() );
+    // matrix of shape function derivatives; entry (i,j) is dNi/dxj (kept per thread, see evaldNdx)
+    const FloatMatrix &dndx = this->evaldNdx(interpol, gp);
 
     if ( ( mmode == _3dUP ) || ( mmode == _3dUPV ) || ( mmode == _3dMat ) ) {
         answer.resize(6, nnodes * ndofs);
@@ -310,8 +420,7 @@ MPElement::computeGradMatrixAt(FloatMatrix &answer, const Variable *v, GaussPoin
     const FEInterpolation *interpol = v->interpolation;
     const MaterialMode mmode = gp->giveMaterialMode();
 
-    FloatMatrix dndx;
-    MPElement::evaldNdx( dndx, interpol, *this, gp->giveNaturalCoordinates() );
+    const FloatMatrix &dndx = this->evaldNdx(interpol, gp);
     const int nnodes = interpol->giveNumberOfNodes( this->giveGeometryType() );
     const int nsd = 1 * mmodeIs1D(mmode) + 2 * mmodeIs2D(mmode) + 3 * mmodeIs3D(mmode);
 
@@ -342,8 +451,7 @@ MPElement::computeDivMatrixAt(FloatMatrix &answer, const Variable *v, GaussPoint
     const FEInterpolation *interpol = v->interpolation;
     const MaterialMode mmode = gp->giveMaterialMode();
 
-    FloatMatrix dndx;
-    MPElement::evaldNdx( dndx, interpol, *this, gp->giveNaturalCoordinates() );
+    const FloatMatrix &dndx = this->evaldNdx(interpol, gp);
     const int nnodes = interpol->giveNumberOfNodes( this->giveGeometryType() );
     const int nsd = 1 * mmodeIs1D(mmode) + 2 * mmodeIs2D(mmode) + 3 * mmodeIs3D(mmode);
 
@@ -399,8 +507,7 @@ MPElement::applyStateOperatorAt(FloatArray &answer, StateOperator op, const Vari
                 done = true;
             }
         } else {
-            FloatMatrix dndx;
-            MPElement::evaldNdx( dndx, v->interpolation, *this, gp->giveNaturalCoordinates() );
+            const FloatMatrix &dndx = this->evaldNdx(v->interpolation, gp);
             // derivative of component k along direction j, summed over the nodes
             auto du = [&](int k, int j) {
                 double sum = 0.;

@@ -41,12 +41,11 @@
 namespace oofem {
 
 
-void deltaB(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const Element& cell, const FloatArray& coords, const MaterialMode mmode) {
-    FloatMatrix dndx;
+void deltaB(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const MPElement& cell, GaussPoint* gp, const MaterialMode mmode) {
     int nnodes = interpol->giveNumberOfNodes(cell.giveGeometryType());
     int ndofs = v->size;
-    // evaluate matrix of derivatives, the member at i,j position contains value of dNi/dxj
-    MPElement::evaldNdx(dndx, interpol, cell, coords);
+    // matrix of derivatives, the member at i,j position contains value of dNi/dxj (kept per thread, see MPElement::evaldNdx)
+    const FloatMatrix &dndx = cell.evaldNdx(interpol, gp);
     answer.resize(1, nnodes*ndofs);
     answer.zero();
 
@@ -66,12 +65,11 @@ void deltaB(FloatMatrix& answer, const Variable *v, const FEInterpolation* inter
     }
 }
 
-void evalB(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const Element& cell, const FloatArray& coords, const MaterialMode mmode) {
-    FloatMatrix dndx;
+void evalB(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const MPElement& cell, GaussPoint* gp, const MaterialMode mmode) {
     int nnodes = interpol->giveNumberOfNodes(cell.giveGeometryType());
     int ndofs = v->size;
-    // evaluate matrix of derivatives, the member at i,j position contains value of dNi/dxj
-    MPElement::evaldNdx(dndx, interpol, cell, coords);
+    // matrix of derivatives, the member at i,j position contains value of dNi/dxj (kept per thread, see MPElement::evaldNdx)
+    const FloatMatrix &dndx = cell.evaldNdx(interpol, gp);
     answer.resize(6, nnodes*ndofs);
     answer.zero();
     if ((mmode == _3dUPV)||(mmode == _3dMat)) {
@@ -112,7 +110,7 @@ void NTBdivTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp
     FloatArray Np;
     this->testField->interpolation->evalN(Np, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     FloatMatrix Npm=FloatMatrix::fromArray(Np), B;
-    deltaB(B, this->field, this->field->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+    deltaB(B, this->field, this->field->interpolation, e, gp, gp->giveMaterialMode());
     answer.beTProductOf(Npm,B);
 }
 
@@ -140,7 +138,7 @@ deltaBTfiNpTerm::deltaBTfiNpTerm (const Variable *testField, const Variable* unk
 void deltaBTfiNpTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp, TimeStep* tstep) const {
     FloatArray Nvf, Np;
     FloatMatrix B;   
-    deltaB(B, this->testField, this->testField->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+    deltaB(B, this->testField, this->testField->interpolation, e, gp, gp->giveMaterialMode());
     double vf = evalVolumeFraction(this->volumeFraction, e, gp->giveNaturalCoordinates(), tstep);
     this->field->interpolation->evalN(Np, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     FloatMatrix Npm=FloatMatrix::fromArray(Np);
@@ -169,11 +167,11 @@ NdTdvfNpTerm::NdTdvfNpTerm (const Variable *testField, const Variable* unknownFi
 
 void NdTdvfNpTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp, TimeStep* tstep) const {
     FloatArray nvec,dvf,rvf,Np;
-    FloatMatrix N,dndx,help;
+    FloatMatrix N,help;
     this->testField->interpolation->evalN(nvec, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     N.beNMatrixOf(nvec, testField->size);
     // evaluate derivatives of volume fraction
-    MPElement::evaldNdx(dndx, this->volumeFraction->interpolation, e, gp->giveNaturalCoordinates());
+    const FloatMatrix &dndx = e.evaldNdx(this->volumeFraction->interpolation, gp);
     e.getUnknownVector(rvf, this->volumeFraction, VM_TotalIntrinsic, tstep);
     dvf.beTProductOf(dndx, rvf);
     this->field->interpolation->evalN(Np, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
@@ -204,7 +202,7 @@ void BTmuBTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp,
     FloatArray nvec,dvf,rvf,Np;
     FloatMatrix B, M(6,6), MB;
 
-    evalB(B, this->field, this->field->interpolation, e,gp->giveNaturalCoordinates(),  gp->giveMaterialMode());
+    evalB(B, this->field, this->field->interpolation, e, gp,  gp->giveMaterialMode());
     double m = e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicValue(FluidViscosity, gp, tstep);
     M(0,0) = M(1,1) = M(2,2) = 2*m;
     M(3,3) = M(4,4) = M(5,5) = m;
@@ -233,7 +231,7 @@ BTmuVfBTerm::BTmuVfBTerm (const Variable *testField, const Variable* unknownFiel
 void BTmuVfBTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp, TimeStep* tstep) const {
     FloatMatrix B, M(6,6), MB;
 
-    evalB(B, this->field, this->field->interpolation, e,gp->giveNaturalCoordinates(),  gp->giveMaterialMode());
+    evalB(B, this->field, this->field->interpolation, e, gp,  gp->giveMaterialMode());
     double m = e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicValue(FluidViscosity, gp, tstep);
     double vf = evalVolumeFraction(this->volumeFraction, e, gp->giveNaturalCoordinates(), tstep);
 
@@ -301,7 +299,7 @@ deltaBTNpTerm::deltaBTNpTerm (const Variable *testField, const Variable* unknown
 void deltaBTNpTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp, TimeStep* tstep) const {
     FloatArray Nvf, Np;
     FloatMatrix B;   
-    deltaB(B, this->testField, this->testField->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+    deltaB(B, this->testField, this->testField->interpolation, e, gp, gp->giveMaterialMode());
     this->field->interpolation->evalN(Np, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     FloatMatrix Npm=FloatMatrix::fromArray(Np);
     answer.beTProductOf(B,Npm);

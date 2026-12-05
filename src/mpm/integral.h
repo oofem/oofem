@@ -163,7 +163,7 @@ namespace oofem {
         static void assembleGroup_lhs (SparseMtrx& dest, const std::vector<GroupMember> &group, const UnknownNumberingScheme &s, TimeStep* tStep) {
             for ( const auto &[elem, members] : groupByElement(group) ) {
                 if ( MPElement *e = dynamic_cast<MPElement*>(elem) ) {
-                    MPElement::EvaluationScope evalScope(*e, true);
+                    MPElement::EvaluationScope evalScope(*e);
                     for ( int m : members ) {
                         group[m].integral->assembleElement_lhs(dest, e, s, tStep, group[m].factor2);
                     }
@@ -174,7 +174,7 @@ namespace oofem {
         static void assembleGroup_rhs (FloatArray& dest, const std::vector<GroupMember> &group, const UnknownNumberingScheme &s, TimeStep* tstep) {
             for ( const auto &[elem, members] : groupByElement(group) ) {
                 if ( MPElement *e = dynamic_cast<MPElement*>(elem) ) {
-                    MPElement::EvaluationScope evalScope(*e, true);
+                    MPElement::EvaluationScope evalScope(*e);
                     for ( int m : members ) {
                         group[m].integral->assembleElement_rhs(dest, e, s, tstep, group[m].eNorms, group[m].factor2);
                     }

@@ -49,25 +49,25 @@ void TMBTSigTerm::evaluate (FloatArray& answer, MPElement& cell, GaussPoint* gp,
     FloatMatrix B;
     // Only B is needed here; the generalized state was pushed to the material before this sweep,
     // so the stress is a cache read.
-    this->computeTMgeneralizedStrain(eps, B, cell, gp->giveNaturalCoordinates(), gp->giveMaterialMode(), tstep);
+    this->computeTMgeneralizedStrain(eps, B, cell, gp, gp->giveMaterialMode(), tstep);
     cell.giveCrossSection()->giveMaterial(gp)->giveCharacteristicVector(sig, MatResponseMode::Stress, gp, tstep);
     answer.beTProductOf(B, sig);
 }
 
-void TMBTSigTerm::computeTMgeneralizedStrain (FloatArray& answer, FloatMatrix& B, MPElement& cell, const FloatArray& lcoords, MaterialMode mmode, TimeStep* tstep) const {
+void TMBTSigTerm::computeTMgeneralizedStrain (FloatArray& answer, FloatMatrix& B, MPElement& cell, GaussPoint* gp, MaterialMode mmode, TimeStep* tstep) const {
+    const FloatArray &lcoords = gp->giveNaturalCoordinates();
     FloatArray u, gradT;
-    FloatMatrix dndx ;
     cell.getUnknownVector(u, this->field, VM_TotalIntrinsic, tstep);
-    this->grad(B, this->field, this->field->interpolation, cell, lcoords, mmode);
+    this->grad(B, this->field, this->field->interpolation, cell, gp, mmode);
     FloatArray Bu;
     Bu.beProductOf(B, u);
 
     FloatArray rt, Nt;
     cell.getUnknownVector(rt, temperatureField, VM_TotalIntrinsic, tstep);
-    // evaluate matrix of derivatives, the member at i,j position contains value of dNi/dxj
-    this->temperatureField->interpolation->evaldNdx(dndx, lcoords, FEIElementGeometryWrapper(&cell));
+    // matrix of derivatives, the member at i,j position contains value of dNi/dxj; through the cell like the other
+    // gradients (per-thread slots, geometry of the cell)
     // evaluate temperature gradient at given point
-    gradT.beTProductOf(dndx, rt);
+    gradT.beTProductOf(cell.evaldNdx(this->temperatureField->interpolation, gp), rt);
     // evaluate temperature at given point
     this->temperatureField->interpolation->evalN(Nt, lcoords, FEIElementGeometryWrapper(&cell));
     double t = Nt.dotProduct(rt);
@@ -79,7 +79,7 @@ void TMgNTfTerm::evaluate (FloatArray& answer, MPElement& cell, GaussPoint* gp, 
     FloatArray sv(10), Nt, p, gradp, fp;
     FloatMatrix B;
     cell.getUnknownVector(p, this->field, VM_TotalIntrinsic, tstep);
-    this->grad(B, this->field, this->field->interpolation, cell, gp->giveNaturalCoordinates());
+    this->grad(B, this->field, this->field->interpolation, cell, gp);
     this->field->interpolation->evalN(Nt, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&cell));
     double t = Nt.dotProduct(p);
     gradp.beProductOf(B, p);
@@ -108,7 +108,7 @@ void BDalphaPiTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint*
     alphaPi(1,0) = -D(1,1);
     alphaPi(2,0) = -D(2,2);
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, TangentStiffness, gp, tstep);  // 3x3 in 3D
-    evalB(B, this->testField, this->testField->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+    evalB(B, this->testField, this->testField->interpolation, e, gp, gp->giveMaterialMode());
     this->field->interpolation->evalN(Nt, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
 
     DaPI.beProductOf(D, alphaPi);
@@ -128,7 +128,7 @@ void BDalphaPiTerm::evaluate_lin_add (FloatMatrix& answer, double factor, MPElem
     alphaPi(1) = -D(1,1);
     alphaPi(2) = -D(2,2);
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, TangentStiffness, gp, tstep);
-    evalB(B, this->testField, this->testField->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+    evalB(B, this->testField, this->testField->interpolation, e, gp, gp->giveMaterialMode());
     this->field->interpolation->evalN(Nt, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     DaPI.beProductOf(D, alphaPi);
     BDaPI.beTProductOf(B, DaPI);
@@ -155,7 +155,7 @@ void BTdSigmadT::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp
     // aplhaPi term
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, DSigmaDT, gp, tstep);
     this->field->interpolation->evalN(Nt, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
-    evalB(B, this->testField, this->testField->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+    evalB(B, this->testField, this->testField->interpolation, e, gp, gp->giveMaterialMode());
     FloatMatrix Ntm=FloatMatrix::fromArray(Nt, true);
     DB.beProductOf(D, Ntm);
     //answer.plusProductSymmUpper(B, DB, 1.0);
@@ -168,7 +168,7 @@ void BTdSigmadT::evaluate_lin_add (FloatMatrix& answer, double factor, MPElement
     FloatArray d, Bd, Nt;
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, DSigmaDT, gp, tstep);
     this->field->interpolation->evalN(Nt, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
-    evalB(B, this->testField, this->testField->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+    evalB(B, this->testField, this->testField->interpolation, e, gp, gp->giveMaterialMode());
     D.copyColumn(d, 1);
     Bd.beTProductOf(B, d);
     answer.plusDyadUnsym(Bd, Nt, factor);
@@ -241,7 +241,7 @@ InternalTMFluxSourceTerm::InternalTMFluxSourceTerm (const Variable *testField, c
 void InternalTMFluxSourceTerm::evaluate (FloatArray& answer, MPElement& cell, GaussPoint* gp, TimeStep* tstep) const  {
     FloatArray eps, n, f;
     FloatMatrix B, N;
-    this->computeTMgeneralizedStrain(eps, B, cell, gp->giveNaturalCoordinates(), gp->giveMaterialMode(), tstep);
+    this->computeTMgeneralizedStrain(eps, B, cell, gp, gp->giveMaterialMode(), tstep);
     cell.giveCrossSection()->giveMaterial(gp)->giveCharacteristicVector(f, MatResponseMode::IntSource, gp, tstep);
     this->testField->interpolation->evalN(n, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&cell));    
     N.beNMatrixOf(n, testField->size);
