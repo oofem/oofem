@@ -6,7 +6,9 @@
 #       Compares two sets of run_bench.py records: wall-clock time and times of the computational
 #       phases (perf scopes) for every configuration present in both files, with speedups
 #       (> 1 means NEW is faster). Derived throughput: integration points evaluated per second
-#       in the internal force assembly (nr.internal).
+#       in the internal force assembly (nr.internal). If both records contain hardware counters
+#       (run_bench.py --perf), they are listed per integration point evaluation, with IPC and
+#       cache miss ratio.
 #
 #   compare.py results REF.jsonl TEST.jsonl [--rtol 1e-12]
 #       Compares two result files of the json export module (e.g. the same problem solved by two
@@ -64,6 +66,39 @@ def timings(args):
             s = r.get('scopes', {}).get('nr.internal')
             if s and s['seconds'] > 0:
                 print('  %-24s %12.3e IP/s' % ('internal forces (%s)' % label, r['ips'] * s['calls'] / s['seconds']))
+        print_counters(b, n)
+
+
+def ip_evaluations(r):
+    """Number of integration point evaluations in the internal force assembly of a run."""
+    s = r.get('scopes', {}).get('nr.internal')
+    return r['ips'] * s['calls'] if s and s['calls'] > 0 else 0
+
+
+def print_counters(b, n):
+    """Hardware counters of two records (run_bench.py --perf), when both have them.
+
+    perf stat counts the whole process, so the counts include the linear solver, output, etc.,
+    not just the internal forces. They are nevertheless divided by the number of integration
+    point evaluations, which makes problems of different size comparable; for cases dominated by
+    the solver (tmbrick11) the per-IP numbers mostly reflect the solver. The ratio is base/new,
+    so > 1 means NEW needs fewer events. Events the machine does not support (e.g. LLC events in
+    a VM) are missing in the records and are skipped.
+    """
+    cb, cn = b.get('counters', {}), n.get('counters', {})
+    events = [e for e in cb if e in cn]
+    if not events:
+        return
+    eb, en = ip_evaluations(b), ip_evaluations(n)
+    print('  %-24s %12s %12s %9s   (whole run, per IP evaluation)' % ('counter', 'base', 'new', 'ratio'))
+    for e in events:
+        vb = cb[e] / eb if eb else cb[e]
+        vn = cn[e] / en if en else cn[e]
+        print('  %-24s %12.4g %12.4g %9.2f' % (e, vb, vn, vb / vn if vn > 0 else float('nan')))
+    # derived: instructions per cycle and the fraction of cache references that miss
+    for name, num, den in (('IPC', 'instructions', 'cycles'), ('cache miss ratio', 'cache-misses', 'cache-references')):
+        if all(k in cb and k in cn for k in (num, den)) and cb[den] > 0 and cn[den] > 0:
+            print('  %-24s %12.3f %12.3f' % (name, cb[num] / cb[den], cn[num] / cn[den]))
 
 
 # ---------------------------------------------------------------------------------- results
