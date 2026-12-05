@@ -142,6 +142,15 @@ public:
     void letTempStressVectorBe(const FloatArray &v) { tempStressVector = v; }
     /// Assigns tempStrainVector to given vector v
     void letTempStrainVectorBe(const FloatArray &v) { tempStrainVector = v; }
+    /**
+     * Fixed size variants of letTempStressVectorBe and letTempStrainVectorBe. Without them, a
+     * FloatArrayF argument is first converted to a temporary FloatArray (a heap allocation for every
+     * constitutive update); assigning directly reuses the storage of the status vectors.
+     */
+    template< std::size_t N >
+    void letTempStressVectorBe(const FloatArrayF< N > &v) { tempStressVector = v; }
+    template< std::size_t N >
+    void letTempStrainVectorBe(const FloatArrayF< N > &v) { tempStrainVector = v; }
     /// Assigns tempPVector to given vector v
     void letTempPVectorBe(const FloatArray &v) { tempPVector = v; }
     /// Assigns tempPVector to given vector v
