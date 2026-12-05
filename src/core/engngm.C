@@ -1455,9 +1455,11 @@ void EngngModel :: assembleVectorFromElements(FloatArray &answer, TimeStep *tSte
     this->timer.resumeTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
     // Every thread assembles into its own copy of answer (and eNorms), the copies are summed by
     // acc.reduce() after the parallel region, so the scatter needs no critical section.
-    // The loop schedule is taken from OMP_SCHEDULE (schedule(runtime)): a dynamic schedule (the
-    // default of libgomp) balances the load on hybrid CPUs with cores of different speed, while
-    // OMP_SCHEDULE=static makes the result bitwise reproducible for a given number of threads.
+    // The loops use schedule(runtime). Without OMP_SCHEDULE the schedule is guided (set by
+    // ThreadPrivateVector::setDefaultLoopSchedule(), which explains the choice with measurements):
+    // contiguous chunks keep the locality of neighbouring elements, small final chunks balance the
+    // load. OMP_SCHEDULE=static makes the assembled vector bitwise reproducible for a given number
+    // of threads (the matrices are still assembled in a critical section, in a varying order).
     ThreadPrivateVector acc(answer, eNorms);
 #ifdef _OPENMP
  #pragma omp parallel num_threads(acc.giveNumberOfThreads())
