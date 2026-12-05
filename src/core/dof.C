@@ -50,10 +50,14 @@
 
 namespace oofem {
 
+std :: atomic< long >Dof :: numberingEpoch(0);
+
 Dof :: Dof(DofManager *aNode, DofIDItem id)
 {
     dofManager     = aNode;
     dofID          = id;
+    // a new DOF changes the location arrays of the elements sharing its DofManager
+    bumpNumberingEpoch();
 }
 
 int Dof :: giveEquationNumber(const UnknownNumberingScheme &s)

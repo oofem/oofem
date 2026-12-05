@@ -110,6 +110,7 @@ int MasterDof :: askNewEquationNumber(TimeStep *tStep)
 // equation number of the most recently numbered degree of freedom.
 {
     EngngModel *model = dofManager->giveDomain()->giveEngngModel();
+    bumpNumberingEpoch(); // cached element location arrays refer to the previous number
 
     if ( dofManager->giveParallelMode() == DofManager_null ) {
         equationNumber = 0;
@@ -340,6 +341,7 @@ void MasterDof :: restoreContext(DataStream &stream, ContextMode mode)
     if ( !stream.read(equationNumber) ) {
         THROW_CIOERR(CIO_IOERR);
     }
+    bumpNumberingEpoch(); // cached element location arrays may refer to the previous number
 
     if ( ( mode & CM_UnknownDictState ) || ( dofManager->giveDomain()->giveEngngModel()->requiresUnknownsDictionaryUpdate() ) ) {
         unknowns.restoreContext(stream);

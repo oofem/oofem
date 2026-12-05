@@ -150,7 +150,7 @@ public:
 
     void setBcId(int bcId) override { this->bc = bcId; }
     void setIcId(int icId) override { this->ic = icId; }
-    void setEquationNumber(int newEquationNumber) override { this->equationNumber = newEquationNumber; }
+    void setEquationNumber(int newEquationNumber) override { this->equationNumber = newEquationNumber; bumpNumberingEpoch(); }
     Dictionary *giveUnknowns() override { return &this->unknowns; }
     int giveEqn() override { return equationNumber; }
 
