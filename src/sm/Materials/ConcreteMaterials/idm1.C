@@ -1212,10 +1212,9 @@ IsotropicDamageMaterial1 :: initDamaged(double kappa, FloatArray &strainVector, 
         wf = this->wk / ( e0 * E - this->sk ) * ( e0 * E );
     }
 
-    StructuralMaterial :: giveFullSymVectorForm( fullStrain, strainVector, gp->giveMaterialMode() );
-
-
     if ( ( kappa > e0 ) && ( ( status->giveDamage() == 0. ) || ( status->giveLe() == 0.0 ) ) ) {
+        // the full strain is needed only here (it was built for every call, an allocation each time)
+        StructuralMaterial :: giveFullSymVectorForm( fullStrain, strainVector, gp->giveMaterialMode() );
         // zero Le can happen after adaptive update; need to recompute Le
         this->computePrincipalValDir(principalStrains, principalDir, fullStrain, principal_strain);
         // find index of max positive principal strain
