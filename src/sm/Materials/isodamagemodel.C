@@ -575,12 +575,18 @@ IsotropicDamageMaterialStatus :: restoreContext(DataStream &stream, ContextMode 
 void
 IsotropicDamageMaterialStatus :: computeWork(GaussPoint *gp)
 {
-    // strain increment
-    FloatArray deps;
-    deps.beDifferenceOf(tempStrainVector, strainVector);
-
-    // increment of stress work density
-    double dSW = ( tempStressVector.dotProduct(deps) + stressVector.dotProduct(deps) ) / 2.;
+    // Increment of stress work density, (tempStress + stress) . deps / 2, with the strain increment
+    // deps = tempStrain - strain formed on the fly instead of in a temporary array (an allocation
+    // for every constitutive update). Each sum runs over the same vector and in the same order as
+    // FloatArray::dotProduct (std::inner_product), so the result is unchanged.
+    double tempStressDeps = 0., stressDeps = 0.;
+    for ( Index i = 0; i < tempStressVector.size(); ++i ) {
+        tempStressDeps += tempStressVector [ i ] * ( tempStrainVector [ i ] - strainVector [ i ] );
+    }
+    for ( Index i = 0; i < stressVector.size(); ++i ) {
+        stressDeps += stressVector [ i ] * ( tempStrainVector [ i ] - strainVector [ i ] );
+    }
+    double dSW = ( tempStressDeps + stressDeps ) / 2.;
     tempStressWork = stressWork + dSW;
 
     // elastically stored energy density
