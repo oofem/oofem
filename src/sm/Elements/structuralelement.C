@@ -485,9 +485,19 @@ StructuralElement :: computeResultingIPTemperatureAt(FloatArray &answer, TimeSte
     Coordinates gCoords;
     //int nbc = domain->giveNumberOfBoundaryConditions();
 
-    if ( this->computeGlobalCoordinates(gCoords, gp->giveNaturalCoordinates() ) == 0 ) {
-        OOFEM_ERROR("computeGlobalCoordinates failed");
-    }
+    // The global coordinates of gp are needed only to evaluate a load found below; computing
+    // them for every integration point regardless was a large part of the constitutive update
+    // of elements without temperature or eigenstrain loads.
+    bool haveCoords = false;
+    auto giveCoords = [ & ] () -> const Coordinates & {
+        if ( !haveCoords ) {
+            if ( this->computeGlobalCoordinates(gCoords, gp->giveNaturalCoordinates() ) == 0 ) {
+                OOFEM_ERROR("computeGlobalCoordinates failed");
+            }
+            haveCoords = true;
+        }
+        return gCoords;
+    };
 
     answer.clear();
     nLoads = this->giveBodyLoadArray()->giveSize();
@@ -495,7 +505,7 @@ StructuralElement :: computeResultingIPTemperatureAt(FloatArray &answer, TimeSte
         n = bodyLoadArray.at(i);
         load = domain->giveLoad(n);
         if ( load->giveBCValType() == TemperatureBVT ) {
-            load->computeValueAt(temperature, tStep, gCoords, mode);
+            load->computeValueAt(temperature, tStep, giveCoords(), mode);
             answer.add(temperature);
         }
     }
@@ -511,7 +521,7 @@ StructuralElement :: computeResultingIPTemperatureAt(FloatArray &answer, TimeSte
             if ( ( load = dynamic_cast< StructuralTemperatureLoad * >( bc ) ) ) {
             if  ( bc->giveSetNumber() && bc->isImposed(tStep) ) {
                 if ( load->giveBCValType() == TemperatureBVT ) {
-                    load->computeValueAt(temperature, tStep, gCoords, mode);
+                    load->computeValueAt(temperature, tStep, giveCoords(), mode);
                     answer.add(temperature);
                 }
             }
@@ -529,9 +539,19 @@ StructuralElement :: computeResultingIPEigenstrainAt(FloatArray &answer, TimeSte
     FloatArray eigenstrain;
     //int nbc = domain->giveNumberOfBoundaryConditions();
 
-    if ( this->computeGlobalCoordinates(gCoords, gp->giveNaturalCoordinates() ) == 0 ) {
-        OOFEM_ERROR("computeGlobalCoordinates failed");
-    }
+    // The global coordinates of gp are needed only to evaluate a load found below; computing
+    // them for every integration point regardless was a large part of the constitutive update
+    // of elements without temperature or eigenstrain loads.
+    bool haveCoords = false;
+    auto giveCoords = [ & ] () -> const Coordinates & {
+        if ( !haveCoords ) {
+            if ( this->computeGlobalCoordinates(gCoords, gp->giveNaturalCoordinates() ) == 0 ) {
+                OOFEM_ERROR("computeGlobalCoordinates failed");
+            }
+            haveCoords = true;
+        }
+        return gCoords;
+    };
 
     answer.clear();
 
@@ -542,7 +562,7 @@ StructuralElement :: computeResultingIPEigenstrainAt(FloatArray &answer, TimeSte
         n = bodyLoadArray.at(i);
         load = domain->giveLoad(n);
         if ( load->giveBCValType() == EigenstrainBVT ) {
-            load->computeValueAt(eigenstrain, tStep, gCoords, mode);
+            load->computeValueAt(eigenstrain, tStep, giveCoords(), mode);
             answer.add(eigenstrain);
         }
     }
@@ -550,15 +570,16 @@ StructuralElement :: computeResultingIPEigenstrainAt(FloatArray &answer, TimeSte
     // new approach using sets
     // add exact end forces due to nonnodal loading applied indirectly (via sets)
     BCTracker *bct = this->domain->giveBCTracker();
-    BCTracker::entryListType bcList = bct->getElementRecords(this->number);
+    // by reference: copying the list allocated memory for every integration point
+    const BCTracker::entryListType &bcList = bct->getElementRecords(this->number);
     
-    for (BCTracker::entryListType::iterator it = bcList.begin(); it != bcList.end(); ++it) {
+    for (BCTracker::entryListType::const_iterator it = bcList.begin(); it != bcList.end(); ++it) {
       GeneralBoundaryCondition *bc = this->domain->giveBc((*it).bcNumber);
  
         if  ( ( load = dynamic_cast< StructuralEigenstrainLoad * >( bc ) ) ) {
             if  ( bc->giveSetNumber() && bc->isImposed(tStep) ) {
                 if ( load->giveBCValType() == EigenstrainBVT ) {
-                    load->computeValueAt(eigenstrain, tStep, gCoords, mode);
+                    load->computeValueAt(eigenstrain, tStep, giveCoords(), mode);
                     answer.add(eigenstrain);
                 }
             }
