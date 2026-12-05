@@ -33,6 +33,7 @@
  */
 
 #include "sm/Materials/structuralmaterial.h"
+#include "bctracker.h"
 #include "domain.h"
 #include "verbose.h"
 #include "sm/Materials/structuralms.h"
@@ -2214,12 +2215,18 @@ StructuralMaterial::computeStressIndependentStrainVector(GaussPoint *gp, TimeSte
         return FloatArray();
     }
     Element *elem = gp->giveElement();
-    StructuralElement *selem = dynamic_cast< StructuralElement * >( gp->giveElement() );
-
 
     if ( tStep->giveIntrinsicTime() < this->castingTime ) {
         return FloatArray();
     }
+
+    // Temperature and eigenstrain loads reach the element either as its body loads or as BC
+    // tracker records (loads applied to sets). For an element with neither, the dynamic_cast
+    // below and the two queries of the element are skipped: the cast alone took about 8% of the
+    // constitutive update of the idm1 benchmark (it runs for every integration point).
+    const bool mayHaveLoads = elem->giveBodyLoadArray()->giveSize() > 0 ||
+                              !elem->giveDomain()->giveBCTracker()->getElementRecords( elem->giveNumber() ).empty();
+    StructuralElement *selem = mayHaveLoads ? dynamic_cast< StructuralElement * >( elem ) : nullptr;
 
     //sum up all prescribed temperatures over an element
     //elem->computeResultingIPTemperatureAt(et, tStep, gp, mode);
@@ -2285,7 +2292,8 @@ StructuralMaterial::computeStressIndependentStrainVector(GaussPoint *gp, TimeSte
     }
     
         //Add external eigenstrain if defined
-    if ( ( tf = fm->giveField(FT_EigenStrain)) && (tf->hasElementInSets(selem->giveNumber(), this->giveDomain() )) ) {
+    // elem, not selem: selem is null for elements without loads (and for non-structural ones)
+    if ( ( tf = fm->giveField(FT_EigenStrain)) && (tf->hasElementInSets(elem->giveNumber(), this->giveDomain() )) ) {
         Coordinates gcoords;
         FloatArray eigStrain;
         int err;
