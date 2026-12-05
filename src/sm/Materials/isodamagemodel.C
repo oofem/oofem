@@ -97,7 +97,7 @@ IsotropicDamageMaterial :: giveRealStressVector(FloatArray &answer, GaussPoint *
     LinearElasticMaterial *lmat = this->giveLinearElasticMaterial();
     FloatArray reducedTotalStrainVector;
     FloatMatrix de;
-    double f, equivStrain, tempKappa = 0.0, omega = 0.0;
+    double equivStrain, tempKappa = 0.0, omega = 0.0;
 
     this->initTempStatus(gp);
 
@@ -110,35 +110,7 @@ IsotropicDamageMaterial :: giveRealStressVector(FloatArray &answer, GaussPoint *
 
     // compute equivalent strain
     equivStrain = this->computeEquivalentStrain(reducedTotalStrainVector, gp, tStep);
-    
-    if ( llcriteria == idm_strainLevelCR ) {
-        // compute value of loading function if strainLevel crit apply
-        f = equivStrain - status->giveKappa();
-
-        if ( f <= 0.0 ) {
-            // damage does not grow
-            tempKappa = status->giveKappa();
-            omega     = status->giveDamage();
-        } else {
-            // damage grows
-            tempKappa = equivStrain;
-            this->initDamaged(tempKappa, reducedTotalStrainVector, gp);
-            // evaluate damage parameter
-            omega = this->computeDamageParam(tempKappa, reducedTotalStrainVector, gp);
-        }
-    } else if ( llcriteria == idm_damageLevelCR ) {
-        // evaluate damage parameter first
-        tempKappa = equivStrain;
-        this->initDamaged(tempKappa, reducedTotalStrainVector, gp);
-        omega = this->computeDamageParam(tempKappa, reducedTotalStrainVector, gp);
-        if ( omega < status->giveDamage() ) {
-            // unloading takes place
-            omega = status->giveDamage();
-        }
-    } else {
-        OOFEM_ERROR("unsupported loading/unloading criterion");
-    }
-
+    this->computeKappaAndDamage(tempKappa, omega, equivStrain, reducedTotalStrainVector, gp, status);
 
     lmat->giveStiffnessMatrix(de, SecantStiffness, gp, tStep);
     //mj
@@ -163,6 +135,87 @@ IsotropicDamageMaterial :: giveRealStressVector(FloatArray &answer, GaussPoint *
 #ifdef keep_track_of_dissipated_energy
     status->computeWork(gp);
 #endif
+}
+
+
+FloatArrayF< 6 >
+IsotropicDamageMaterial :: giveRealStressVector_3d(const FloatArrayF< 6 > &totalStrain, GaussPoint *gp, TimeStep *tStep) const
+{
+    // The steps of giveRealStressVector for _3dMat, with fixed size arrays where the interfaces
+    // allow it. The damage functions (computeEquivalentStrain, initDamaged, computeDamageParam)
+    // take a FloatArray, so one dynamic copy of the strain remains.
+    if ( gp->giveMaterialMode() != _3dMat ) {
+        // called for another material mode (e.g. by a generic reduction): the dynamic path, as before
+        FloatArray answer;
+        this->giveRealStressVector(answer, gp, totalStrain, tStep);
+        return answer;
+    }
+
+    auto status = static_cast< IsotropicDamageMaterialStatus * >( this->giveStatus(gp) );
+    double tempKappa = 0.0, omega = 0.0;
+
+    this->initTempStatus(gp);
+
+    // subtract stress-independent part (see giveStressDependentPartOfStrainVector)
+    FloatArray strain(totalStrain);
+    auto epsilonTemperature = this->computeStressIndependentStrainVector(gp, tStep, VM_Total);
+    if ( epsilonTemperature.giveSize() ) {
+        strain.subtract(epsilonTemperature);
+    }
+
+    double equivStrain = this->computeEquivalentStrain(strain, gp, tStep);
+    this->computeKappaAndDamage(tempKappa, omega, equivStrain, strain, gp, status);
+
+    // secant stiffness (1 - omega) D; in 3D the damage always applies (the permanent strain and
+    // the deactivation in compression of giveRealStressVector concern 1D only)
+    auto de = this->giveLinearElasticMaterial()->give3dMaterialStiffnessMatrix(SecantStiffness, gp, tStep);
+    de *= 1.0 - omega;
+    // the strain after the damage update (initDamaged takes it by reference)
+    auto stress = dot( de, FloatArrayF< 6 >(strain) );
+
+    // update gp
+    status->letTempStrainVectorBe(totalStrain);
+    status->letTempStressVectorBe(stress);
+    status->setTempKappa(tempKappa);
+    status->setTempDamage(omega);
+#ifdef keep_track_of_dissipated_energy
+    status->computeWork(gp);
+#endif
+    return stress;
+}
+
+
+void
+IsotropicDamageMaterial :: computeKappaAndDamage(double &tempKappa, double &omega, double equivStrain, FloatArray &strain,
+                                                 GaussPoint *gp, IsotropicDamageMaterialStatus *status) const
+{
+    if ( llcriteria == idm_strainLevelCR ) {
+        // compute value of loading function if strainLevel crit apply
+        double f = equivStrain - status->giveKappa();
+
+        if ( f <= 0.0 ) {
+            // damage does not grow
+            tempKappa = status->giveKappa();
+            omega     = status->giveDamage();
+        } else {
+            // damage grows
+            tempKappa = equivStrain;
+            this->initDamaged(tempKappa, strain, gp);
+            // evaluate damage parameter
+            omega = this->computeDamageParam(tempKappa, strain, gp);
+        }
+    } else if ( llcriteria == idm_damageLevelCR ) {
+        // evaluate damage parameter first
+        tempKappa = equivStrain;
+        this->initDamaged(tempKappa, strain, gp);
+        omega = this->computeDamageParam(tempKappa, strain, gp);
+        if ( omega < status->giveDamage() ) {
+            // unloading takes place
+            omega = status->giveDamage();
+        }
+    } else {
+        OOFEM_ERROR("unsupported loading/unloading criterion");
+    }
 }
 
 
