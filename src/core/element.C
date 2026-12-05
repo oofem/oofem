@@ -54,6 +54,7 @@
 #include "feinterpol3d.h"
 #include "function.h"
 #include "dofmanager.h"
+#include "dof.h"
 #include "node.h"
 #include "gausspoint.h"
 #include "unknownnumberingscheme.h"
@@ -68,6 +69,7 @@
  #include "oofeggraphiccontext.h"
 #endif
 
+#include <algorithm>
 #include <cstdio>
 #include <cassert>
 
@@ -429,6 +431,44 @@ Element :: giveBoundaryLoadArray()
 void
 Element :: giveLocationArray(IntArray &locationArray, const UnknownNumberingScheme &s, IntArray *dofIdArray) const
 {
+    int slot = s.giveLocationCacheSlot();
+    if ( slot < 0 || slot > 1 ) {
+        this->computeLocationArray(locationArray, s, dofIdArray);
+        return;
+    }
+
+    // The cached arrays are valid as long as no DOF got a new equation number and no DOF was
+    // created or deleted since they were computed (see Dof::giveNumberingEpoch()).
+    LocationArrayCache &c = this->locationCache;
+    long epoch = Dof :: giveNumberingEpoch();
+    if ( c.locEpoch [ slot ] != epoch || ( dofIdArray && c.dofIdsEpoch != epoch ) ) {
+        // the DOF ids are computed together with the location array, they cost little extra
+        this->computeLocationArray(c.loc [ slot ], s, & c.dofIds);
+        c.locEpoch [ slot ] = c.dofIdsEpoch = epoch;
+    }
+#ifdef DEBUG
+    // Debug builds verify the cached arrays, so that a change of the equation numbering or of the
+    // DOFs which does not update Dof::giveNumberingEpoch() is detected by the regression tests.
+    IntArray checkLoc, checkIds;
+    this->computeLocationArray(checkLoc, s, & checkIds);
+    auto same = [] (const IntArray &a, const IntArray &b) {
+        return a.giveSize() == b.giveSize() && std :: equal( a.begin(), a.end(), b.begin() );
+    };
+    if ( !same(checkLoc, c.loc [ slot ]) || !same(checkIds, c.dofIds) ) {
+        OOFEM_ERROR("Stale cached location array of element %d (scheme slot %d)", this->giveNumber(), slot);
+    }
+#endif
+    // The callers reuse their arrays across elements, so these copies usually do not allocate.
+    locationArray = c.loc [ slot ];
+    if ( dofIdArray ) {
+        * dofIdArray = c.dofIds;
+    }
+}
+
+
+void
+Element :: computeLocationArray(IntArray &locationArray, const UnknownNumberingScheme &s, IntArray *dofIdArray) const
+{
     IntArray masterDofIDs, nodalArray, ids;
     locationArray.clear();
     if ( dofIdArray ) {
@@ -572,6 +612,7 @@ Element :: addDofManager(DofManager *dMan)
     int size =  dofManArray.giveSize();
     this->dofManArray.resizeWithValues( size + 1 );
     this->dofManArray.at(size + 1) = dMan->giveGlobalNumber();
+    this->invalidateLocationArrayCache();
 }
 
 ElementSide *
@@ -591,6 +632,7 @@ Element :: setDofManagers(const IntArray &_dmans)
 {
     this->dofManArray = _dmans;
     this->numberOfDofMans = _dmans.giveSize();
+    this->invalidateLocationArrayCache();
 }
 
 void
@@ -598,6 +640,7 @@ Element :: setDofManager(int id, int dm)
 {
     if (this->dofManArray.giveSize() >= id) {
         this->dofManArray.at(id)=dm;
+        this->invalidateLocationArrayCache();
     } else {
         OOFEM_ERROR("DofMAnager index out of bounds (index=%d, size=%d)", id, this->dofManArray.giveSize());
     }
@@ -1737,7 +1780,9 @@ Element :: updateLocalNumbering(EntityRenumberingFunctor &f)
             dnum = f(dnum, ERS_DofManager);
         }
     }
-    
+    // only the numbering of the DofManagers changes, not the DofManagers themselves, but the
+    // renumbering is rare and recomputing the location arrays cheap
+    this->invalidateLocationArrayCache();
 }
 
 

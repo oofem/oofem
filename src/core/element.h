@@ -197,6 +197,34 @@ protected:
      */
     IntArray globalSurfaceIDs;
 
+private:
+    /**
+     * Cache of the location arrays (code numbers) of the receiver for the default numbering
+     * schemes of the engineering model, see giveLocationArray(). Rebuilding them on every call
+     * looks up every DOF of every DofManager by its id; profiling showed this takes about 12 % of
+     * the internal force assembly of linear tetrahedra (LTRSpace) and 3 % of linear hexahedra.
+     *
+     * An array is valid while Dof::giveNumberingEpoch() equals the epoch stored with it. Changes
+     * of the receiver's DofManagers reset the epochs (invalidateLocationArrayCache()).
+     * The cache is filled lazily by the thread calling giveLocationArray(); this is safe because
+     * the assembly loops never process one element by two threads at the same time.
+     * Memory cost: two location arrays and one array of DOF ids per element.
+     */
+    struct LocationArrayCache {
+        /// Location arrays for the slots 0 and 1 (UnknownNumberingScheme::giveLocationCacheSlot()).
+        IntArray loc [ 2 ];
+        /// Master DOF ids corresponding to the location arrays (the same for both slots).
+        IntArray dofIds;
+        /// Numbering epoch at which loc[i] was computed, -1 if not computed.
+        long locEpoch [ 2 ] = { -1, -1 };
+        /// Numbering epoch at which dofIds was computed, -1 if not computed.
+        long dofIdsEpoch = -1;
+    };
+    mutable LocationArrayCache locationCache;
+
+    /// Computes the location array (and optionally the master DOF ids) without using the cache.
+    void computeLocationArray(IntArray &locationArray, const UnknownNumberingScheme &s, IntArray *dofIds) const;
+
 public:
     static ParamKey IPK_Element_mat;
     static ParamKey IPK_Element_crosssect;
@@ -225,8 +253,12 @@ public:
     /**@name Methods referring to code numbers */
     //@{
     /**
-     * Returns the location array (array of code numbers) of receiver for given numbering scheme.
-     * Results are cached at receiver for default scheme in locationArray attribute.
+     * Returns the location array (array of code numbers) of receiver for given numbering scheme,
+     * and optionally the ids of the corresponding master DOFs.
+     * For the default numbering schemes of the engineering model (those returning a slot from
+     * UnknownNumberingScheme::giveLocationCacheSlot()) the arrays are cached at the receiver and
+     * recomputed only after the equation numbering or the DOFs changed; other schemes and the
+     * variant with a dofIDMask always compute them.
      */
     void giveLocationArray(IntArray &locationArray, const UnknownNumberingScheme &s, IntArray *dofIds = NULL) const;
     void giveLocationArray(IntArray &locationArray, const IntArray &dofIDMask, const UnknownNumberingScheme &s, IntArray *dofIds = NULL) const;
@@ -236,6 +268,15 @@ public:
      */
     virtual void giveBoundaryLocationArray(IntArray &locationArray, const IntArray &bNodes, const UnknownNumberingScheme &s, IntArray *dofIds = NULL);
     virtual void giveBoundaryLocationArray(IntArray &locationArray, const IntArray &bNodes, const IntArray &dofIDMask, const UnknownNumberingScheme &s, IntArray *dofIds = NULL);
+    /**
+     * Discards the cached location arrays (see giveLocationArray()). Called when the DofManagers
+     * of the receiver change; a derived element changing them, or the DOF id masks of its
+     * DofManagers (giveDofManDofIDMask()), after the equation numbering must call it as well.
+     */
+    void invalidateLocationArrayCache() const
+    {
+        locationCache.locEpoch [ 0 ] = locationCache.locEpoch [ 1 ] = locationCache.dofIdsEpoch = -1;
+    }
     /**
      * @return Number of DOFs in element.
      */
