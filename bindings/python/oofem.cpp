@@ -1496,8 +1496,9 @@ PYBIND11_MODULE(oofempy, m) {
         .def(py::init<oofem::GaussPoint *>())
         .def("giveStrainVector", &oofem::StructuralMaterialStatus::giveStrainVector)
         .def("giveStressVector", &oofem::StructuralMaterialStatus::giveStressVector)
-        .def("letTempStressVectorBe", &oofem::StructuralMaterialStatus::letTempStressVectorBe)
-        .def("letTempStrainVectorBe", &oofem::StructuralMaterialStatus::letTempStrainVectorBe)
+        // the setters are overloaded (FloatArray and fixed size FloatArrayF<N> templates); Python passes a FloatArray
+        .def("letTempStressVectorBe", static_cast<void (oofem::StructuralMaterialStatus::*)(const oofem::FloatArray &)>(&oofem::StructuralMaterialStatus::letTempStressVectorBe))
+        .def("letTempStrainVectorBe", static_cast<void (oofem::StructuralMaterialStatus::*)(const oofem::FloatArray &)>(&oofem::StructuralMaterialStatus::letTempStrainVectorBe))
     ;
 #endif
 
