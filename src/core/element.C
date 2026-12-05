@@ -1336,12 +1336,21 @@ Element :: giveLengthInDir(const FloatArray &normalToCrackPlane)
     double maxDis, minDis;
     int nnode = giveNumberOfNodes();
 
-    const auto &coords = this->giveNode(1)->giveCoordinates();
-    minDis = maxDis = normalToCrackPlane.dotProduct( coords, coords.giveSize() );
+    // n . x of a node. Written out because the coordinates are FloatArrayF<3>: passing them to
+    // FloatArray::dotProduct converted them to a temporary FloatArray (an allocation per node).
+    // The sum runs in the order of dotProduct (std::inner_product), so the result is unchanged.
+    auto project = [ & ] (const Coordinates &coords) {
+        double dis = 0.;
+        for ( std :: size_t k = 0; k < coords.size(); k++ ) {
+            dis += normalToCrackPlane [ k ] * coords [ k ];
+        }
+        return dis;
+    };
+
+    minDis = maxDis = project( this->giveNode(1)->giveCoordinates() );
 
     for ( int i = 2; i <= nnode; i++ ) {
-        const auto &coords = this->giveNode(i)->giveCoordinates();
-        double dis = normalToCrackPlane.dotProduct( coords, coords.giveSize() );
+        double dis = project( this->giveNode(i)->giveCoordinates() );
         if ( dis > maxDis ) {
             maxDis = dis;
         } else if ( dis < minDis ) {
