@@ -99,3 +99,20 @@ A performance change must not change the results:
 
 `compare.py results` scales each difference by the largest magnitude of the same quantity, for
 example all z-displacements.
+
+## Baselines
+
+`baselines/` keeps the committed reference measurements that later changes are compared against
+(`compare.py timings baselines/<file> new.jsonl`). Timings are only comparable on the same machine
+and build settings, which every record stores (`machine`, `cmake`, `git`); on another machine,
+rebuild the baseline commit and rerun the same grid first.
+
+| File | Content |
+|---|---|
+| `m0_i9-9900K.jsonl` | M0 baseline (commit f10f3cff2): `lspace`, `ltrspace`, `tmbrick11` × N = 8, 12, 16 × 1, 4, 8 threads, skyline, `mnr`, median of 3 runs. |
+| `m0_hw_i9-9900K.jsonl` | The same grid, one run each, with `--perf` hardware counters (no LLC events: not available in the VM). |
+
+Both were measured on an Intel i9-9900K, KVM virtual machine with 8 vCPUs, GCC 13.3, Release build
+with `USE_OPENMP_PARALLEL` and `USE_PERF_SCOPES`. N is limited to 16 because the skyline solver
+dominates (and runs out of memory) at larger sizes. The `results` paths in the records point to
+the machine where they were measured and are informational only.
