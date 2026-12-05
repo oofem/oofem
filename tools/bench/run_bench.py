@@ -57,6 +57,25 @@ def git_description(path):
         return {}
 
 
+def build_source_dir(oofem):
+    """Source tree the oofem executable was built from.
+
+    The commit must describe the measured build, not the checkout this script happens to be run
+    from: a baseline is typically built from a separate worktree (e.g. an older commit) but run
+    with the same copy of the scripts. The source tree is therefore taken from the
+    CMAKE_HOME_DIRECTORY entry of the build's CMakeCache.txt. Without a cache (executable copied
+    out of its build directory), fall back to the tree containing this script.
+    """
+    cache = os.path.join(os.path.dirname(os.path.abspath(oofem)), 'CMakeCache.txt')
+    if os.path.exists(cache):
+        with open(cache) as f:
+            for line in f:
+                m = re.match(r'^CMAKE_HOME_DIRECTORY:\w+=(.*)$', line.strip())
+                if m:
+                    return m.group(1)
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
 def cmake_description(oofem):
     """Selected entries of the CMakeCache.txt of the build containing the oofem executable."""
     cache = os.path.join(os.path.dirname(os.path.abspath(oofem)), 'CMakeCache.txt')
@@ -169,8 +188,7 @@ def main(argv=None):
     p.add_argument('-o', '--output', required=True, help='JSON Lines file the records are appended to')
     args = p.parse_args(argv)
 
-    source_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    meta = {'git': git_description(source_dir), 'cmake': cmake_description(args.oofem),
+    meta = {'git': git_description(build_source_dir(args.oofem)), 'cmake': cmake_description(args.oofem),
             'machine': cpu_description(), 'label': args.label,
             'date': datetime.datetime.now().isoformat(timespec='seconds')}
 
