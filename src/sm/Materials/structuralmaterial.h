@@ -338,6 +338,12 @@ public:
      * @return Sorted eigenvalues.
      */
     static FloatArrayF< 3 >computePrincipalValues(const FloatMatrixF< 3, 3 > &s);
+    /**
+     * Principal values of a 3D stress/strain vector in Voigt form (engineering shear strains),
+     * sorted in descending order. The 3D case of computePrincipalValues(FloatArray &, ...) without
+     * dynamic arrays (bitwise identical results).
+     */
+    static FloatArrayF< 3 >computePrincipalValues3d(const FloatArrayF< 6 > &s, stressStrainPrincMode mode);
 
     /**
      * Compute principal values from invariants.

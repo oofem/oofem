@@ -441,6 +441,20 @@ IsotropicDamageMaterial1 :: computeEquivalentStrain(const FloatArray &strain, Ga
         return 0.;
     }
 
+    if ( this->equivStrainType == EST_Mazars && gp->giveMaterialMode() == _3dMat ) {
+        // The 3D case of the Mazars measure below without dynamic arrays: the full strain is the
+        // strain itself, and computePrincipalValues3d is the 3D case of computePrincipalValues
+        // (the same sorted values, summed in the same order).
+        auto principalStrains = StructuralMaterial :: computePrincipalValues3d(FloatArrayF< 6 >(strain), principal_strain);
+        double posNorm = 0.0;
+        for ( int i = 0; i < 3; i++ ) {
+            if ( principalStrains [ i ] > 0.0 ) {
+                posNorm += principalStrains [ i ] * principalStrains [ i ];
+            }
+        }
+        return sqrt(posNorm);
+    }
+
     FloatArray fullStrain;
     StructuralMaterial :: giveFullSymVectorForm( fullStrain, strain, gp->giveMaterialMode() );
     // if plane stress mode -> compute strain in z-direction from condition of zero stress in corresponding direction
