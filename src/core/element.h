@@ -65,6 +65,7 @@
 namespace oofem {
 class TimeStep;
 class Node;
+class Dof;
 class Material;
 class IntegrationRule;
 class GaussPoint;
@@ -205,7 +206,7 @@ private:
      * the internal force assembly of linear tetrahedra (LTRSpace) and 3 % of linear hexahedra.
      *
      * An array is valid while Dof::giveNumberingEpoch() equals the epoch stored with it. Changes
-     * of the receiver's DofManagers reset the epochs (invalidateLocationArrayCache()).
+     * of the receiver's DofManagers reset the epochs (invalidateDofCaches()).
      * The cache is filled lazily by the thread calling giveLocationArray(); this is safe because
      * the assembly loops never process one element by two threads at the same time.
      * Memory cost: two location arrays and one array of DOF ids per element.
@@ -224,6 +225,33 @@ private:
 
     /// Computes the location array (and optionally the master DOF ids) without using the cache.
     void computeLocationArray(IntArray &locationArray, const UnknownNumberingScheme &s, IntArray *dofIds) const;
+
+    /**
+     * Cache of the DOFs of the receiver in the order of its location array: the DOFs of every
+     * DofManager selected by giveDofManDofIDMask(), then those of the internal DofManagers;
+     * nullptr where a DofManager lacks a DOF of the mask (its unknown is then zero).
+     * computeVectorOf(ValueModeType, TimeStep *, FloatArray &) reads the unknowns through it,
+     * instead of building the DOF id mask of every DofManager and looking up every DOF by its id on
+     * every call (about half of the cost of gathering the unknowns of linear tetrahedra, which
+     * took 18 % of the run time of the LTRSpace benchmark).
+     *
+     * Valid under the same conditions as the location array cache (Dof::giveNumberingEpoch() is
+     * bumped also when DOFs are created or deleted, so the pointers never dangle).
+     */
+    struct DofListCache {
+        /// DOFs in location array order, nullptr for missing ones.
+        std :: vector< Dof * >dofs;
+        /// True if some DofManager has a local coordinate system, whose unknowns must be transformed.
+        bool transformed = false;
+        /// Numbering epoch at which dofs was collected, -1 if not collected.
+        long epoch = -1;
+    };
+    mutable DofListCache dofListCache;
+
+    /// Collects the DOFs of the receiver into dofListCache, unless it is valid.
+    void updateDofListCache() const;
+    /// Gathers the unknowns of all DOFs DofManager by DofManager, without the DOF list cache.
+    void gatherUnknownsUncached(ValueModeType u, TimeStep *tStep, FloatArray &answer);
 
 public:
     static ParamKey IPK_Element_mat;
@@ -269,13 +297,15 @@ public:
     virtual void giveBoundaryLocationArray(IntArray &locationArray, const IntArray &bNodes, const UnknownNumberingScheme &s, IntArray *dofIds = NULL);
     virtual void giveBoundaryLocationArray(IntArray &locationArray, const IntArray &bNodes, const IntArray &dofIDMask, const UnknownNumberingScheme &s, IntArray *dofIds = NULL);
     /**
-     * Discards the cached location arrays (see giveLocationArray()). Called when the DofManagers
-     * of the receiver change; a derived element changing them, or the DOF id masks of its
-     * DofManagers (giveDofManDofIDMask()), after the equation numbering must call it as well.
+     * Discards the cached location arrays (see giveLocationArray()) and the cached list of DOFs
+     * (see computeVectorOf()). Called when the DofManagers of the receiver change; a derived
+     * element changing them, or the DOF id masks of its DofManagers (giveDofManDofIDMask()),
+     * after the equation numbering must call it as well.
      */
-    void invalidateLocationArrayCache() const
+    void invalidateDofCaches() const
     {
         locationCache.locEpoch [ 0 ] = locationCache.locEpoch [ 1 ] = locationCache.dofIdsEpoch = -1;
+        dofListCache.epoch = -1;
     }
     /**
      * @return Number of DOFs in element.
