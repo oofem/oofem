@@ -400,6 +400,9 @@ SloanGraph :: assignNewNumbers()
 
 #ifdef MDC
     this->numberIsolatedNodes(NextNumber, labeledNodes);
+    if ( labeledNodes == this->numberOfNodes ) {
+        return; // only isolated nodes (e.g. a single node with a nodal spring): no component to traverse
+    }
 #endif
 
     this->initStatusAndPriority();
