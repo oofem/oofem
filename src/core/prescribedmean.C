@@ -147,6 +147,52 @@ PrescribedMean :: assemble(SparseMtrx &answer, TimeStep *tStep, CharType type,
 }
 
 void
+PrescribedMean :: giveElementLocationArray(IntArray &answer, int i, const UnknownNumberingScheme &s)
+{
+    Element *thisElement = this->giveDomain()->giveElement(elements.at(i));
+    IntArray dofids = {(DofIDItem) this->dofid};
+
+    if ( elementEdges ) {
+        FEInterpolation *interpolator = thisElement->giveInterpolation(DofIDItem(dofid));
+        auto boundaryNodes = interpolator->boundaryGiveNodes(sides.at(i), thisElement->giveGeometryType() );
+        thisElement->giveBoundaryLocationArray(answer, boundaryNodes, dofids, s);
+    } else {
+        IntArray loc, elemDofIDs;
+        thisElement->giveLocationArray(loc, s, &elemDofIDs);
+        answer.clear();
+        for ( int j = 1; j <= elemDofIDs.giveSize(); j++ ) {
+            if ( elemDofIDs.at(j) == dofids.at(1) ) {
+                answer.followedBy(loc.at(j));
+            }
+        }
+    }
+}
+
+void
+PrescribedMean :: giveLocationArrays(std :: vector< IntArray > &rows, std :: vector< IntArray > &cols, CharType type,
+                                     const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s)
+{
+    // The coupling of the multiplier with the dofid DOFs of every element (or side) of the set,
+    // as written by assemble; the sparse matrices reserve these entries when they are built.
+    computeDomainSize();
+
+    IntArray r_loc, c_loc, r_elemLoc, c_elemLoc;
+    lambdaDman->giveLocationArray(lambdaIDs, r_loc, r_s);
+    lambdaDman->giveLocationArray(lambdaIDs, c_loc, c_s);
+
+    rows.clear();
+    cols.clear();
+    for ( int i = 1; i <= elements.giveSize(); i++ ) {
+        giveElementLocationArray(r_elemLoc, i, r_s);
+        giveElementLocationArray(c_elemLoc, i, c_s);
+        rows.push_back(r_elemLoc);
+        cols.push_back(c_loc);
+        rows.push_back(r_loc);
+        cols.push_back(c_elemLoc);
+    }
+}
+
+void
 PrescribedMean :: assembleVector(FloatArray &answer, TimeStep *tStep,
                                  CharType type, ValueModeType mode,
                                  const UnknownNumberingScheme &s, FloatArray *eNorm, 
