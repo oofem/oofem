@@ -353,7 +353,6 @@ PrescribedMean :: computeDomainSize()
             domainSize = domainSize + detJ*gp->giveWeight();
         }
     }
-    printf("%f\n", domainSize);
 }
 
 }
