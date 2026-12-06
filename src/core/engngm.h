@@ -456,6 +456,8 @@ public:
     virtual void setRenumberFlag() { this->renumberFlag = true; }
     /// Sets the renumber flag to false.
     virtual void resetRenumberFlag() { this->renumberFlag = false; }
+    /// Sets the profile optimization of the equation numbering (Sloan), see profileOpt.
+    void setProfileOptimization(int flag) { this->profileOpt = flag; }
 
     /**
      * Returns the user time of the current simulation step in seconds.
