@@ -39,6 +39,7 @@
 #include "nummet.h"
 #include "sparsemtrx.h"
 #include "engngm.h"
+#include "connectivitytable.h"
 #include "oofemcfg.h"
 #include "timestep.h"
 #include "metastep.h"
@@ -981,32 +982,67 @@ void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAss
 
     this->timer.resumeTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
     int nelem = domain->giveNumberOfElements();
-#ifdef _OPENMP
-#pragma omp parallel for shared(answer) private(mat, R, loc)
-#endif
-    for ( int ielem = 1; ielem <= nelem; ielem++ ) {
+
+    // computes the contribution (mat, loc) of an element; false if it has none
+    auto elementContribution = [&] (int ielem, IntArray &loc, FloatMatrix &mat, FloatMatrix &R) {
         auto element = domain->giveElement(ielem);
         // skip remote elements (these are used as mirrors of remote elements on other domains
         // when nonlocal constitutive models are used. They introduction is necessary to
         // allow local averaging on domains without fine grain communication between domains).
         if ( element->giveParallelMode() == Element_remote || !element->isActivated(tStep) || !this->isElementActivated(element) ) {
-            continue;
+            return false;
         }
 
         ma.matrixFromElement(mat, *element, tStep);
+        if ( !mat.isNotEmpty() ) {
+            return false;
+        }
+        ma.locationFromElement(loc, *element, s);
+        ///@todo This rotation matrix is not flexible enough.. it can only work with full size matrices and doesn't allow for flexibility in the matrixassembler.
+        if ( element->giveRotationMatrix(R) ) {
+            mat.rotatedWith(R);
+        }
+        return true;
+    };
 
-        if ( mat.isNotEmpty() ) {
-            ma.locationFromElement(loc, *element, s);
-            ///@todo This rotation matrix is not flexible enough.. it can only work with full size matrices and doesn't allow for flexibility in the matrixassembler.
-            if ( element->giveRotationMatrix(R) ) {
-                mat.rotatedWith(R);
+#ifdef _OPENMP
+    // Lock-free assembly: the elements of one colour share no equation, so they are scattered
+    // from several threads at the same time; the colours follow one another (the barrier at the
+    // end of each omp for). Every entry is then summed in the same order (by colour) whatever
+    // the number of threads. Matrices whose assemble has other shared state keep the lock.
+    const std::vector< IntArray > *colors = answer.supportsConcurrentAssembly() ?
+                                            domain->giveConnectivityTable()->giveAssemblyColors(s) : nullptr;
+    if ( colors ) {
+        answer.beginConcurrentAssembly();
+ #pragma omp parallel shared(answer)
+        {
+            IntArray loc;
+            FloatMatrix mat, R;
+            for ( const IntArray &elems : * colors ) {
+                int n = elems.giveSize();
+ #pragma omp for schedule(runtime)
+                for ( int k = 0; k < n; k++ ) {
+                    if ( elementContribution(elems [ k ], loc, mat, R) && answer.assemble(loc, mat) == 0 ) {
+                        OOFEM_ERROR("sparse matrix assemble error");
+                    }
+                }
             }
-
+        }
+        answer.endConcurrentAssembly();
+    } else
+#endif
+    {
+#ifdef _OPENMP
+#pragma omp parallel for shared(answer) private(mat, R, loc)
+#endif
+        for ( int ielem = 1; ielem <= nelem; ielem++ ) {
+            if ( elementContribution(ielem, loc, mat, R) ) {
 #ifdef _OPENMP
  #pragma omp critical
 #endif
-            if ( answer.assemble(loc, mat) == 0 ) {
-                OOFEM_ERROR("sparse matrix assemble error");
+                if ( answer.assemble(loc, mat) == 0 ) {
+                    OOFEM_ERROR("sparse matrix assemble error");
+                }
             }
         }
     }
@@ -1135,31 +1171,64 @@ void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAss
 
     this->timer.resumeTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
     int nelem = domain->giveNumberOfElements();
-#ifdef _OPENMP
-#pragma omp parallel for shared(answer) private(mat, R, r_loc, c_loc)
-#endif
-    for ( int ielem = 1; ielem <= nelem; ielem++ ) {
-        Element *element = domain->giveElement(ielem);
 
+    // computes the contribution (mat, r_loc, c_loc) of an element; false if it has none
+    auto elementContribution = [&] (int ielem, IntArray &r_loc, IntArray &c_loc, FloatMatrix &mat, FloatMatrix &R) {
+        Element *element = domain->giveElement(ielem);
         if ( element->giveParallelMode() == Element_remote || !element->isActivated(tStep) || !this->isElementActivated(element) ) {
-            continue;
+            return false;
         }
 
         ma.matrixFromElement(mat, *element, tStep);
-        if ( mat.isNotEmpty() ) {
-            ma.locationFromElement(r_loc, *element, rs);
-            ma.locationFromElement(c_loc, *element, cs);
-            // Rotate it
-            ///@todo This rotation matrix is not flexible enough.. it can only work with full size matrices and doesn't allow for flexibility in the matrixassembler.
-            if ( element->giveRotationMatrix(R) ) {
-                mat.rotatedWith(R);
-            }
+        if ( !mat.isNotEmpty() ) {
+            return false;
+        }
+        ma.locationFromElement(r_loc, *element, rs);
+        ma.locationFromElement(c_loc, *element, cs);
+        // Rotate it
+        ///@todo This rotation matrix is not flexible enough.. it can only work with full size matrices and doesn't allow for flexibility in the matrixassembler.
+        if ( element->giveRotationMatrix(R) ) {
+            mat.rotatedWith(R);
+        }
+        return true;
+    };
 
+#ifdef _OPENMP
+    // Lock-free assembly by colours, as in assemble with one numbering. The colours come from
+    // the row numbering: elements of one colour share no row, so they write disjoint entries.
+    const std::vector< IntArray > *colors = answer.supportsConcurrentAssembly() ?
+                                            domain->giveConnectivityTable()->giveAssemblyColors(rs) : nullptr;
+    if ( colors ) {
+        answer.beginConcurrentAssembly();
+ #pragma omp parallel shared(answer)
+        {
+            IntArray r_loc, c_loc;
+            FloatMatrix mat, R;
+            for ( const IntArray &elems : * colors ) {
+                int n = elems.giveSize();
+ #pragma omp for schedule(runtime)
+                for ( int k = 0; k < n; k++ ) {
+                    if ( elementContribution(elems [ k ], r_loc, c_loc, mat, R) && answer.assemble(r_loc, c_loc, mat) == 0 ) {
+                        OOFEM_ERROR("sparse matrix assemble error");
+                    }
+                }
+            }
+        }
+        answer.endConcurrentAssembly();
+    } else
+#endif
+    {
+#ifdef _OPENMP
+#pragma omp parallel for shared(answer) private(mat, R, r_loc, c_loc)
+#endif
+        for ( int ielem = 1; ielem <= nelem; ielem++ ) {
+            if ( elementContribution(ielem, r_loc, c_loc, mat, R) ) {
 #ifdef _OPENMP
  #pragma omp critical
 #endif
-            if ( answer.assemble(r_loc, c_loc, mat) == 0 ) {
-                OOFEM_ERROR("sparse matrix assemble error");
+                if ( answer.assemble(r_loc, c_loc, mat) == 0 ) {
+                    OOFEM_ERROR("sparse matrix assemble error");
+                }
             }
         }
     }
