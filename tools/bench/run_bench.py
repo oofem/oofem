@@ -181,6 +181,8 @@ def main(argv=None):
     p.add_argument('--regime', default='mnr', choices=['mnr', 'fullnr'])
     p.add_argument('--steps', type=int, default=None)
     p.add_argument('--profileopt', action='store_true')
+    p.add_argument('--shuffle', type=int, default=None, metavar='SEED',
+                   help='number the elements of the cubes in a random order (gen_cube.py --shuffle)')
     p.add_argument('--repeat', type=int, default=3)
     p.add_argument('--perf', action='store_true', help='record hardware counters with perf stat')
     p.add_argument('--workdir', default='bench_work', help='directory for decks, logs and outputs')
@@ -195,7 +197,8 @@ def main(argv=None):
     for elem in args.elem:
         for n in args.n:
             # one directory per problem; all thread counts and repetitions run on the same deck
-            name = '%s_n%d_%s_%s%s' % (elem, n, args.solver, args.regime, '_po' if args.profileopt else '')
+            name = '%s_n%d_%s_%s%s%s' % (elem, n, args.solver, args.regime, '_po' if args.profileopt else '',
+                                         '' if args.shuffle is None else '_shuf%d' % args.shuffle)
             # absolute path: oofem runs inside this directory, but gets paths of files to write
             workdir = os.path.abspath(os.path.join(args.workdir, name))
             os.makedirs(workdir, exist_ok=True)
@@ -206,6 +209,8 @@ def main(argv=None):
                 gen_args += ['--steps', str(args.steps)]
             if args.profileopt:
                 gen_args.append('--profileopt')
+            if args.shuffle is not None:
+                gen_args += ['--shuffle', str(args.shuffle)]
             gen_cube.main(gen_args)
             nelem = ELEMENTS_PER_CELL[elem] * n ** 3
             for threads in args.threads:
@@ -216,7 +221,7 @@ def main(argv=None):
                 median = sorted(runs, key=lambda r: r['wall'])[len(runs) // 2]
                 record = {
                     'case': name, 'elem': elem, 'n': n, 'solver': args.solver, 'regime': args.regime,
-                    'profileopt': args.profileopt, 'threads': threads,
+                    'profileopt': args.profileopt, 'shuffle': args.shuffle, 'threads': threads,
                     'nodes': (n + 1) ** 3, 'elements': nelem, 'ips': nelem * IPS_PER_ELEMENT[elem],
                     'wall_median': statistics.median(walls), 'walls': walls,
                     'steps': median['steps'], 'nr_iterations': median['nr_iterations'],
