@@ -46,7 +46,7 @@
 
 namespace oofem {
 
-ConnectivityTable::ConnectivityTable(Domain * d) : domain(d), nodalConnectivity(), nodalConnectivityFlag(0), elementColoring(), elementColoringFlag(false)  
+ConnectivityTable::ConnectivityTable(Domain * d) : domain(d), nodalConnectivity(), nodalConnectivityFlag(0)
 {
 #ifdef _OPENMP
     omp_init_lock(&initLock);
@@ -57,7 +57,6 @@ void
 ConnectivityTable :: reset()
 {
     nodalConnectivityFlag = 0;
-    elementColoringFlag = false;
     for ( auto &c : assemblyColoring ) {
         c.epoch = -1;
     }
@@ -192,35 +191,6 @@ ConnectivityTable::giveElementsWithNodes(IntArray &answer, const IntArray& nodes
     }
 }
 
-void 
-ConnectivityTable::buildElementColoring() {
-    // greedy coloring algorithm
-    // loop over elements
-    if (elementColoringFlag) {
-        return;
-    } else {
-        int nelems = domain->giveNumberOfElements();
-        elementColoring.resize(nelems);
-        elementColoring.zero();
-        for (auto &elem : domain->elementList) {
-            IntArray neighbors;
-            giveElementNeighbourList(neighbors, IntArray({elem->giveNumber()}));
-            IntArray neighborsColors;
-            for (auto val : neighbors) {
-                neighborsColors.insertSortedOnce(elementColoring.at(val));
-            }
-            // find first unused color code in neighborsColor array
-            for (int c=1; true; c++) {
-                if (!neighborsColors.containsSorted(c)) {
-                    elementColoring.at(elem->giveNumber()) = c;
-                    break;
-                }
-            }
-        }
-        elementColoringFlag = true;
-    }
-}
-
 const std::vector< IntArray > *
 ConnectivityTable :: giveAssemblyColors(const UnknownNumberingScheme &s)
 {
@@ -321,15 +291,6 @@ ConnectivityTable :: buildAssemblyColoring(AssemblyColoring &c, const UnknownNum
     c.epoch = epoch;
     c.nelem = nelem;
     OOFEM_LOG_DEBUG("ConnectivityTable: assembly colouring of %d elements, %d colours\n", nelem, ncolors);
-}
-
-
-int 
-ConnectivityTable::getElementColor(int e) {
-    if (!elementColoringFlag) {
-        buildElementColoring();
-    }
-    return elementColoring.at(e);
 }
 
 

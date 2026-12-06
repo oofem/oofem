@@ -101,10 +101,6 @@ private:
     /// Flag indicating assembled connectivity table for domain.
     int nodalConnectivityFlag;
 
-    /// Element colors
-    IntArray elementColoring;
-    /// flag indicating assembled element coloring
-    bool elementColoringFlag;
 
     /// Colouring for assembly (see giveAssemblyColors), one per location cache slot of the numbering schemes.
     struct AssemblyColoring {
@@ -174,18 +170,12 @@ public:
     void giveElementsWithNodes(IntArray &answer, const IntArray& nodes);
     
     
-    /** Builds element coloring, assigning to element color, such that no neighboring elements have the same color
-     */
-    void buildElementColoring();
-    /** Returns element color as determined by coloring algorithm*/
-    int getElementColor(int e);
-
     /**
      * Colouring of the elements for assembly without locks: two elements whose location arrays
      * (in the given numbering) share an equation have different colours, so the elements of one
      * colour can be assembled into a matrix or vector from several threads at the same time.
-     * Unlike buildElementColoring (elements sharing a node), the location arrays also capture
-     * equations shared through slave DOFs (hanging nodes, rigid arms, linear constraints).
+     * Conflicts come from the location arrays rather than from shared nodes, so equations shared
+     * through slave DOFs (hanging nodes, rigid arms, linear constraints) are captured as well.
      *
      * Greedy colouring in element order; the elements of a colour are in increasing order.
      * Built when first needed and rebuilt when the equation numbering changes
