@@ -49,8 +49,6 @@
 namespace oofem
 {
 
-double PrescribedMean :: domainSize;
-
 
 REGISTER_BoundaryCondition(PrescribedMean);
 

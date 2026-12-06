@@ -62,7 +62,8 @@ private:
 
     double c;
 
-    static double domainSize;
+    /// Size (volume, area or length) of the set, computed on first use; < 0 = not computed yet.
+    double domainSize = -1.;
 
     int dofid;
 
