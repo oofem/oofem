@@ -140,7 +140,7 @@ PrescribedMean :: assemble(SparseMtrx &answer, TimeStep *tStep, CharType type,
             answer.assemble(r_Sideloc, c_loc, temp);
             answer.assemble(r_loc, c_Sideloc, tempT);
 #ifdef _OPENMP
-            if (lock) omp_set_lock(static_cast<omp_lock_t*>(lock));
+            if (lock) omp_unset_lock(static_cast<omp_lock_t*>(lock));
 #endif
         }
     }
