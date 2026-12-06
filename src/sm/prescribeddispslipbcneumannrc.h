@@ -123,17 +123,17 @@ protected:
     IntArray rebarSets;
 
     void integrateTangentStress(FloatMatrix &oTangent, Element *e, int iBndIndex);
-    void assembleVectorStress(FloatArray &answer, TimeStep *tStep, CharType type, ValueModeType mode, const UnknownNumberingScheme &s, FloatArray *eNorm);
+    void assembleVectorStress(FloatArray &answer, TimeStep *tStep, CharType type, ValueModeType mode, const UnknownNumberingScheme &s, FloatArray *eNorm, void *lock = nullptr);
     void assembleOnStress(SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale, void *lock = nullptr);
 
     void integrateTangentBStressSteel(FloatMatrix &oTangent, Element *e, const int &rebarSet);
     void integrateTangentBStressConcrete(FloatMatrix &oTangent, Element *e);
-    void assembleVectorBStress(FloatArray &answer, TimeStep *tStep, CharType type, ValueModeType mode, const UnknownNumberingScheme &s);
+    void assembleVectorBStress(FloatArray &answer, TimeStep *tStep, CharType type, ValueModeType mode, const UnknownNumberingScheme &s, void *lock = nullptr);
     void assembleOnTransferStress(SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale, void *lock = nullptr);
 
     void integrateTangentRStressSteel(FloatMatrix &oTangent, Element *e, const int &rebarSet);
     void integrateTangentRStressConcrete(FloatMatrix &oTangent, Element *e, int iBndIndex);
-    void assembleVectorRStress(FloatArray &answer, TimeStep *tStep, CharType type, ValueModeType mode, const UnknownNumberingScheme &s);
+    void assembleVectorRStress(FloatArray &answer, TimeStep *tStep, CharType type, ValueModeType mode, const UnknownNumberingScheme &s, void *lock = nullptr);
     void assembleOnReinfStress(SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale, void *lock = nullptr);
 
     void computeWeightMatrix(FloatMatrix &C, const IntArray &reinfSets);
