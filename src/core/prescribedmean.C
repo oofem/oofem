@@ -295,12 +295,12 @@ PrescribedMean :: giveExternalForcesVector(FloatArray &answer, TimeStep *tStep,
 {
     computeDomainSize();
 
-    FloatArray temp;
+    // The right-hand side of the constraint: the prescribed mean scaled by the time function.
+    // (Only this entry is scaled: answer also holds the contributions of other loads.)
+    FloatArray temp(1);
+    temp.at(1) = c * this->giveTimeFunction()->evaluate(tStep, mode);
+
     IntArray lambdaLoc;
-
-    temp.resize(1);
-    temp.at(1) = c;
-
     lambdaDman->giveLocationArray(lambdaIDs, lambdaLoc, s);
 #ifdef _OPENMP
     if (lock) omp_set_lock(static_cast<omp_lock_t*>(lock));
@@ -309,10 +309,6 @@ PrescribedMean :: giveExternalForcesVector(FloatArray &answer, TimeStep *tStep,
 #ifdef _OPENMP
     if (lock) omp_unset_lock(static_cast<omp_lock_t*>(lock));
 #endif
-    // Finally, compute value of loadtimefunction
-    double factor;
-    factor = this->giveTimeFunction()->evaluate(tStep, mode);
-    answer.times(factor);
 }
 
 void
