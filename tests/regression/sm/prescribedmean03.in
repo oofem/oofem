@@ -1,0 +1,100 @@
+prescribedmean03.out
+PrescribedMean with profileopt 1 (Sloan) on a mesh with randomly numbered nodes: the Lagrange multiplier must be numbered after the DOFs it couples (skyline factorization without pivoting)
+LinearStatic nsteps 1 profileopt 1 nmodules 1
+errorcheck
+domain 2dPlaneStress
+OutputManager tstep_all dofman_all element_all
+ndofman 45 nelem 32 ncrosssect 1 nmat 1 nbc 4 nic 0 nltf 1 nset 2
+node 1 coords 3 8 3 0
+node 2 coords 3 2 0 0
+node 3 coords 3 6 1 0
+node 4 coords 3 4 0 0
+node 5 coords 3 0 4 0
+node 6 coords 3 5 0 0
+node 7 coords 3 3 0 0
+node 8 coords 3 3 2 0
+node 9 coords 3 5 4 0
+node 10 coords 3 3 1 0
+node 11 coords 3 8 0 0
+node 12 coords 3 0 1 0
+node 13 coords 3 4 3 0
+node 14 coords 3 0 0 0
+node 15 coords 3 5 3 0
+node 16 coords 3 8 4 0
+node 17 coords 3 6 3 0
+node 18 coords 3 1 3 0
+node 19 coords 3 2 1 0
+node 20 coords 3 1 1 0
+node 21 coords 3 5 2 0
+node 22 coords 3 7 0 0
+node 23 coords 3 3 3 0
+node 24 coords 3 4 4 0
+node 25 coords 3 8 1 0
+node 26 coords 3 5 1 0
+node 27 coords 3 0 3 0
+node 28 coords 3 4 1 0
+node 29 coords 3 8 2 0
+node 30 coords 3 7 2 0
+node 31 coords 3 2 4 0
+node 32 coords 3 6 2 0
+node 33 coords 3 1 0 0
+node 34 coords 3 0 2 0
+node 35 coords 3 6 4 0
+node 36 coords 3 7 1 0
+node 37 coords 3 4 2 0
+node 38 coords 3 7 4 0
+node 39 coords 3 3 4 0
+node 40 coords 3 7 3 0
+node 41 coords 3 2 2 0
+node 42 coords 3 6 0 0
+node 43 coords 3 1 2 0
+node 44 coords 3 1 4 0
+node 45 coords 3 2 3 0
+PlaneStress2d 1 nodes 4 14 33 20 12 BoundaryLoads 2 3 4
+PlaneStress2d 2 nodes 4 33 2 19 20
+PlaneStress2d 3 nodes 4 2 7 10 19
+PlaneStress2d 4 nodes 4 7 4 28 10
+PlaneStress2d 5 nodes 4 4 6 26 28
+PlaneStress2d 6 nodes 4 6 42 3 26
+PlaneStress2d 7 nodes 4 42 22 36 3
+PlaneStress2d 8 nodes 4 22 11 25 36 BoundaryLoads 2 2 2
+PlaneStress2d 9 nodes 4 12 20 43 34 BoundaryLoads 2 3 4
+PlaneStress2d 10 nodes 4 20 19 41 43
+PlaneStress2d 11 nodes 4 19 10 8 41
+PlaneStress2d 12 nodes 4 10 28 37 8
+PlaneStress2d 13 nodes 4 28 26 21 37
+PlaneStress2d 14 nodes 4 26 3 32 21
+PlaneStress2d 15 nodes 4 3 36 30 32
+PlaneStress2d 16 nodes 4 36 25 29 30 BoundaryLoads 2 2 2
+PlaneStress2d 17 nodes 4 34 43 18 27 BoundaryLoads 2 3 4
+PlaneStress2d 18 nodes 4 43 41 45 18
+PlaneStress2d 19 nodes 4 41 8 23 45
+PlaneStress2d 20 nodes 4 8 37 13 23
+PlaneStress2d 21 nodes 4 37 21 15 13
+PlaneStress2d 22 nodes 4 21 32 17 15
+PlaneStress2d 23 nodes 4 32 30 40 17
+PlaneStress2d 24 nodes 4 30 29 1 40 BoundaryLoads 2 2 2
+PlaneStress2d 25 nodes 4 27 18 44 5 BoundaryLoads 2 3 4
+PlaneStress2d 26 nodes 4 18 45 31 44
+PlaneStress2d 27 nodes 4 45 23 39 31
+PlaneStress2d 28 nodes 4 23 13 24 39
+PlaneStress2d 29 nodes 4 13 15 9 24
+PlaneStress2d 30 nodes 4 15 17 35 9
+PlaneStress2d 31 nodes 4 17 40 38 35
+PlaneStress2d 32 nodes 4 40 1 16 38 BoundaryLoads 2 2 2
+SimpleCS 1 thick 1.0 material 1 set 1
+IsoLE 1 d 0. E 1.0 n 0.0 tAlpha 0.0
+BoundaryCondition 1 loadTimeFunction 1 dofs 1 2 values 1 0.0 set 2
+ConstantEdgeLoad 2 loadTimeFunction 1 components 2 2.0 0.0 loadType 3
+ConstantEdgeLoad 3 loadTimeFunction 1 components 2 -2.0 0.0 loadType 3
+PrescribedMean 4 loadTimeFunction 1 dofid 1 mean 1.0 set 1
+ConstantFunction 1 f(t) 1.0
+Set 1 elementranges {(1 32)}
+Set 2 nodes 9 14 33 2 7 4 6 42 22 11
+#
+# Uniform tension sigma_x = 2 on [0,8]x[0,4] (nu = 0), mean of u = 1: exact solution u = 2 x - 7, v = 0.
+#%BEGIN_CHECK% tolerance 1.e-8
+#NODE tStep 1 number 14 dof 1 unknown d value -7
+#NODE tStep 1 number 16 dof 1 unknown d value 9
+#NODE tStep 1 number 8 dof 1 unknown d value -1
+#%END_CHECK%

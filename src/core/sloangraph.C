@@ -91,14 +91,10 @@ void SloanGraph :: initialize()
             dman2map.insert({elem->giveInternalDofManager(j), count});
         }
     }
-    // Add boundary condition internal dof managers
+    // Boundary condition internal dof managers: numbered last, outside of the graph (see bcDmans)
     for ( auto &bc : domain->giveBcs() ) {
-        this->nodes.reserve( nodes.size() + bc->giveNumberOfInternalDofManagers() );
-        this->dmans.reserve( dmans.size() + bc->giveNumberOfInternalDofManagers() );
         for ( int j = 1; j <= bc->giveNumberOfInternalDofManagers(); ++j ) {
-            nodes.emplace_back(this, ++count);
-            dmans.push_back( bc->giveInternalDofManager(j) );
-            dman2map.insert({bc->giveInternalDofManager(j), count});
+            bcDmans.push_back( bc->giveInternalDofManager(j) );
         }
     }
     this->numberOfNodes = count;
@@ -123,7 +119,6 @@ void SloanGraph :: initialize()
             }
         }
     }
-    ///@todo Add connections from dof managers to boundary condition internal dof managers.
 
     IntArray dofMasters;
     for ( auto &dman : dmans ) {
@@ -544,6 +539,9 @@ SloanGraph :: askNewOptimalNumbering(TimeStep *tStep)
 {
     for ( int dmanNum: OptimalRenumberingTable ) {
         dmans[ dmanNum - 1 ]->askNewEquationNumbers(tStep);
+    }
+    for ( DofManager *dman: bcDmans ) {
+        dman->askNewEquationNumbers(tStep);
     }
 }
 

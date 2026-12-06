@@ -87,6 +87,13 @@ private:
     std::vector< SloanGraphNode >nodes;
     /// List of dof managers corresponding to nodes.
     std::vector< DofManager* >dmans;
+    /**
+     * Internal dof managers of the boundary conditions (Lagrange multipliers, ...). They are not
+     * in the graph and are numbered after all the others, as in the default numbering: their
+     * diagonal entries are often zero, and the skyline factorization (no pivoting) needs the
+     * coupled DOFs to be eliminated first.
+     */
+    std::vector< DofManager* >bcDmans;
     /// number of graph nodes (=numberOfNodes+numberOfElementInternalNodes)
     int numberOfNodes;
     /// Start peripheral node.
