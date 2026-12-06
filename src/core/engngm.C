@@ -94,6 +94,7 @@
 
 #include <cstdio>
 #include <cstdarg>
+#include <cstdlib>
 #include <ctime>
 #ifdef _OPENMP
     #include <omp.h>
@@ -968,6 +969,32 @@ EngngModel :: reportOutputAt(OutputWriter &writer, TimeStep *tStep, const Output
     }
 }
 
+#ifdef _OPENMP
+namespace {
+/// Smallest number of threads for which the matrix is assembled by colours. With fewer threads
+/// the colour order (elements scattered over the whole mesh) costs more cache locality than the
+/// lock-free scatter saves, so the locked loop in element order is faster: on an 8-core
+/// i9-9900K the colours lose up to 20 % at 4-6 threads and gain 2-35 % at 8 (lspace, ltrspace,
+/// tmbrick11 cubes). The crossover depends on the machine; the environment variable
+/// OOFEM_ASSEMBLY_COLOR_MIN_THREADS overrides the default (1 = always by colours).
+int giveColoredAssemblyMinThreads()
+{
+    constexpr int defaultMinThreads = 8;
+    static const int minThreads = [] {
+        const char *env = std::getenv("OOFEM_ASSEMBLY_COLOR_MIN_THREADS");
+        return env ? std::atoi(env) : defaultMinThreads;
+    }();
+    return minThreads;
+}
+
+/// Whether answer is to be assembled by colours (lock-free) with the current number of threads.
+bool useColoredAssembly(const SparseMtrx &answer)
+{
+    return answer.supportsConcurrentAssembly() && omp_get_max_threads() >= giveColoredAssemblyMinThreads();
+}
+} // end anonymous namespace
+#endif
+
 void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAssembler &ma,
                             const UnknownNumberingScheme &s, Domain *domain)
 {
@@ -1009,8 +1036,9 @@ void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAss
     // Lock-free assembly: the elements of one colour share no equation, so they are scattered
     // from several threads at the same time; the colours follow one another (the barrier at the
     // end of each omp for). Every entry is then summed in the same order (by colour) whatever
-    // the number of threads. Matrices whose assemble has other shared state keep the lock.
-    const std::vector< IntArray > *colors = answer.supportsConcurrentAssembly() ?
+    // the number of threads. Matrices whose assemble has other shared state keep the lock, and
+    // so do runs with few threads (see giveColoredAssemblyMinThreads).
+    const std::vector< IntArray > *colors = useColoredAssembly(answer) ?
                                             domain->giveConnectivityTable()->giveAssemblyColors(s) : nullptr;
     if ( colors ) {
         answer.beginConcurrentAssembly();
@@ -1196,7 +1224,7 @@ void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAss
 #ifdef _OPENMP
     // Lock-free assembly by colours, as in assemble with one numbering. The colours come from
     // the row numbering: elements of one colour share no row, so they write disjoint entries.
-    const std::vector< IntArray > *colors = answer.supportsConcurrentAssembly() ?
+    const std::vector< IntArray > *colors = useColoredAssembly(answer) ?
                                             domain->giveConnectivityTable()->giveAssemblyColors(rs) : nullptr;
     if ( colors ) {
         answer.beginConcurrentAssembly();
