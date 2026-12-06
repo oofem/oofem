@@ -426,9 +426,13 @@ void DynCompRow :: checkSizeTowards(const IntArray &rloc, const IntArray &cloc)
 
 void DynCompRow :: growTo(int ns)
 {
-    if ( ns > nRows ) {
+    // The storage is compared by itself: nRows may already be ns while the storage is empty
+    // (buildInternalStructure clears it; the constructor sets the size without allocating).
+    if ( ns > (int)this->rows.size() ) {
         this->rows.resize(ns);
         this->colind.resize(ns);
+    }
+    if ( ns > nRows ) {
         nColumns = nRows = ns;
     }
 }
