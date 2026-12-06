@@ -1404,11 +1404,13 @@ IsotropicDamageMaterial1 :: CreateStatus(GaussPoint *gp) const
 MaterialStatus*
 IsotropicDamageMaterial1 :: giveStatus(GaussPoint *gp) const
 {
-    if ( !gp->hasMaterialStatus()) {
-            gp->setMaterialStatus(this->CreateStatus(gp));
-            this->_generateStatusVariables(gp);
+    // one lookup on the hot path: giveMaterialStatus returns nullptr if the point has no status yet
+    if ( auto status = gp->giveMaterialStatus() ) {
+        return static_cast< MaterialStatus * >( status );
     }
-    return static_cast<MaterialStatus*>(gp->giveMaterialStatus());
+    auto status = gp->setMaterialStatus(this->CreateStatus(gp));
+    this->_generateStatusVariables(gp);
+    return static_cast< MaterialStatus * >( status );
 }
 
 
