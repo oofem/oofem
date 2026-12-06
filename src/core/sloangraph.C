@@ -121,10 +121,10 @@ void SloanGraph :: initialize()
     }
 
     IntArray dofMasters;
-    for ( auto &dman : dmans ) {
+    for ( std :: size_t idman = 0; idman < dmans.size(); idman++ ) {
         // according to forum discussion Peter & Mikael
-        count = 0;
-        ++count;
+        DofManager *dman = dmans [ idman ];
+        int inode = (int)idman + 1; // the graph node of dman
         if ( dman->hasAnySlaveDofs() ) {
             std :: set< int >masters;
             // slave dofs are present in dofManager
@@ -141,8 +141,8 @@ void SloanGraph :: initialize()
             }
 
             for ( int connection: masters ) {
-                this->giveNode(count).addNeighbor(connection);
-                this->giveNode(connection).addNeighbor(count);
+                this->giveNode(inode).addNeighbor(connection);
+                this->giveNode(connection).addNeighbor(inode);
             }
         }
     } // end dof man loop
