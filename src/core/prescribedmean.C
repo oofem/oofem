@@ -261,7 +261,7 @@ PrescribedMean :: giveExternalForcesVector(FloatArray &answer, TimeStep *tStep,
 #endif
     answer.assemble(temp, lambdaLoc);
 #ifdef _OPENMP
-    if (lock) omp_set_lock(static_cast<omp_lock_t*>(lock));
+    if (lock) omp_unset_lock(static_cast<omp_lock_t*>(lock));
 #endif
     // Finally, compute value of loadtimefunction
     double factor;
