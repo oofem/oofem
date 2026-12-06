@@ -50,8 +50,31 @@
 #include "crosssection.h"
 #include "Elements/structuralelement.h"
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
 
 namespace oofem {
+namespace {
+/**
+ * Holds the lock guarding the writes into the matrix (if any) for its lifetime: active boundary
+ * conditions are assembled in parallel, one per thread.
+ */
+struct AssemblyLockGuard {
+    void *lock;
+    AssemblyLockGuard(void *l) : lock(l) {
+#ifdef _OPENMP
+        if ( lock ) omp_set_lock(static_cast< omp_lock_t * >( lock ) );
+#endif
+    }
+    ~AssemblyLockGuard() {
+#ifdef _OPENMP
+        if ( lock ) omp_unset_lock(static_cast< omp_lock_t * >( lock ) );
+#endif
+    }
+};
+} // end anonymous namespace
 REGISTER_BoundaryCondition(PrescribedDispSlipBCNeumannRC);
 
 PrescribedDispSlipBCNeumannRC :: PrescribedDispSlipBCNeumannRC(int n, Domain *d) :
@@ -456,15 +479,15 @@ void PrescribedDispSlipBCNeumannRC :: assemble(SparseMtrx &answer, TimeStep *tSt
 {
     if ( type == TangentStiffnessMatrix || type == SecantStiffnessMatrix || type == ElasticStiffnessMatrix ) {
         if ( dispGradON ) {
-            this->assembleOnStress(answer, r_s, c_s, scale );
+            this->assembleOnStress(answer, r_s, c_s, scale, lock);
         }
 
         if ( slipON ) {
-            this->assembleOnTransferStress(answer, r_s, c_s, scale);
+            this->assembleOnTransferStress(answer, r_s, c_s, scale, lock);
         }
 
         if ( slipGradON ) {
-            this->assembleOnReinfStress(answer, r_s, c_s, scale);
+            this->assembleOnReinfStress(answer, r_s, c_s, scale, lock);
         }
     } else   {
         OOFEM_LOG_DEBUG("Skipping assembly in PrescribedDispSlipBCNeumann::assemble().");
@@ -906,7 +929,7 @@ void PrescribedDispSlipBCNeumannRC::integrateTangentRStressConcrete( FloatMatrix
 }
 
 
-void PrescribedDispSlipBCNeumannRC::assembleOnStress( SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale )
+void PrescribedDispSlipBCNeumannRC::assembleOnStress( SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale, void *lock )
 {
     FloatMatrix Ke, KeT;
     IntArray loc_r, loc_c, sigma_loc_r, sigma_loc_c;
@@ -931,13 +954,16 @@ void PrescribedDispSlipBCNeumannRC::assembleOnStress( SparseMtrx &answer, const 
         Ke.times(scale);
         KeT.beTranspositionOf(Ke);
 
-        answer.assemble(sigma_loc_r, loc_c, Ke); // Contribution to delta_s_i equations
-        answer.assemble(loc_r, sigma_loc_c, KeT); // Contributions to delta_v equations
+        {
+            AssemblyLockGuard guard(lock);
+            answer.assemble(sigma_loc_r, loc_c, Ke); // Contribution to delta_s_i equations
+            answer.assemble(loc_r, sigma_loc_c, KeT); // Contributions to delta_v equations
+        }
     }
 }
 
 
-void PrescribedDispSlipBCNeumannRC::assembleOnTransferStress( SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale )
+void PrescribedDispSlipBCNeumannRC::assembleOnTransferStress( SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale, void *lock )
 {
     FloatMatrix Ke, KeT;
     FloatMatrix Ktau;
@@ -966,8 +992,11 @@ void PrescribedDispSlipBCNeumannRC::assembleOnTransferStress( SparseMtrx &answer
             Ke.times(1/gammaBoxInt);
             KeT.beTranspositionOf(Ke);
 
-            answer.assemble(tau_loc_r, loc_c, Ke);
-            answer.assemble(loc_r, tau_loc_c, KeT);
+            {
+                AssemblyLockGuard guard(lock);
+                answer.assemble(tau_loc_r, loc_c, Ke);
+                answer.assemble(loc_r, tau_loc_c, KeT);
+            }
         }
     }
 
@@ -990,13 +1019,16 @@ void PrescribedDispSlipBCNeumannRC::assembleOnTransferStress( SparseMtrx &answer
         Ke.negated();
         KeT.beTranspositionOf(Ke);
 
-        answer.assemble(tau_loc_r, loc_c, Ke);
-        answer.assemble(loc_r, tau_loc_c, KeT);
+        {
+            AssemblyLockGuard guard(lock);
+            answer.assemble(tau_loc_r, loc_c, Ke);
+            answer.assemble(loc_r, tau_loc_c, KeT);
+        }
     }
 }
 
 
-void PrescribedDispSlipBCNeumannRC::assembleOnReinfStress( SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale )
+void PrescribedDispSlipBCNeumannRC::assembleOnReinfStress( SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale, void *lock )
 {
     FloatMatrix Ke, KeT;
     FloatMatrix Ksig;
@@ -1026,8 +1058,11 @@ void PrescribedDispSlipBCNeumannRC::assembleOnReinfStress( SparseMtrx &answer, c
             Ke.times(1/gammaBoxInt);
             KeT.beTranspositionOf(Ke);
 
-            answer.assemble(sigmaS_loc_r, loc_c, Ke);
-            answer.assemble(loc_r, sigmaS_loc_c, KeT);
+            {
+                AssemblyLockGuard guard(lock);
+                answer.assemble(sigmaS_loc_r, loc_c, Ke);
+                answer.assemble(loc_r, sigmaS_loc_c, KeT);
+            }
         }
     }
 
@@ -1053,8 +1088,11 @@ void PrescribedDispSlipBCNeumannRC::assembleOnReinfStress( SparseMtrx &answer, c
         Ke.negated();
         KeT.beTranspositionOf(Ke);
 
-        answer.assemble(sigmaS_loc_r, loc_c, Ke);
-        answer.assemble(loc_r, sigmaS_loc_c, KeT);
+        {
+            AssemblyLockGuard guard(lock);
+            answer.assemble(sigmaS_loc_r, loc_c, Ke);
+            answer.assemble(loc_r, sigmaS_loc_c, KeT);
+        }
     }
 }
 
