@@ -592,40 +592,36 @@ void Skyline :: zero()
 
 std::unique_ptr<SparseMtrx> Skyline :: giveSubMatrix(const IntArray &rows, const IntArray &cols) 
 {
+    // The submatrix (symmetric, rows and cols the same equations in the same order) in skyline
+    // storage: column j holds all the entries from its first allocated row down to the diagonal,
+    // stored from the diagonal upwards, with zeros where the original matrix has no entry. The
+    // indices need not be ascending (e.g. after a profile optimizing renumbering), so the
+    // allocated entries of a column need not be contiguous in the submatrix.
+    const Skyline &self = * this; // reading only (the non-const at() would bump the version)
+    int neq = rows.giveSize();
     IntArray positions( cols.giveSize() + 1 );
-
-    FloatArray values( this->giveNumberOfNonZeros() ); //TODO choose a better initial size? 
-    int diagPos = 1;
-    int nnz = 0; // number of nonzeros 
+    std :: vector< double > values;
+    values.reserve( this->giveNumberOfNonZeros() );
 
     for ( int j = 1; j <= cols.giveSize(); j++ ) {
-        for ( int i = rows.giveSize(); i >= 1; i-- ) { // start from the "bottom of the matrix"
-            if( j < i ){
-                continue;
-            }
-
-            bool hasValue = this->isAllocatedAt( rows.at(i), cols.at(j) );
-
-            if ( hasValue  && i == j ) { // allocated diagonal element
-                values.at(++nnz) = this->at( rows.at(i), cols.at(j) );
-                positions.at(diagPos++) = nnz;
-            } else if ( i == j  ) { // empty diagonal element
-                values.at(++nnz) = 0.0;
-                positions.at(diagPos++) = nnz;
-            } else if ( hasValue  ) {
-                values.at(++nnz) = this->at( rows.at(i), cols.at(j) );
+        int top = j; // the first allocated row of column j (at least the diagonal)
+        for ( int i = 1; i < j; i++ ) {
+            if ( this->isAllocatedAt( rows.at(i), cols.at(j) ) ) {
+                top = i;
+                break;
             }
         }
+        positions.at(j) = (int)values.size() + 1;
+        for ( int i = j; i >= top; i-- ) { // from the diagonal upwards
+            values.push_back( this->isAllocatedAt( rows.at(i), cols.at(j) ) ? self.at( rows.at(i), cols.at(j) ) : 0.0 );
+        }
     }
+    positions.at(cols.giveSize() + 1) = (int)values.size() + 1;
 
-    positions.at(diagPos++) = ++nnz;
-
-    FloatArray mtrxValues(nnz);
-
-    for ( int i = 0; i < nnz-1; i++ ) {
-        mtrxValues [ i + 1] = values [ i ];
+    FloatArray mtrxValues( (int)values.size() + 1 ); // mtrx is addressed from 1 (see adr)
+    for ( std :: size_t i = 0; i < values.size(); i++ ) {
+        mtrxValues [ i + 1 ] = values [ i ];
     }
-    int neq = rows.giveSize();
 
     return std::make_unique<Skyline>(neq, mtrxValues, positions);
 }
