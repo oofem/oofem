@@ -52,6 +52,7 @@
 
 namespace oofem {
 class Domain;
+class UnknownNumberingScheme;
 
 /**
  * @NOTE Consider just keeping the connectivity information
@@ -103,7 +104,20 @@ private:
     /// Element colors
     IntArray elementColoring;
     /// flag indicating assembled element coloring
-    bool elementColoringFlag;   
+    bool elementColoringFlag;
+
+    /// Colouring for assembly (see giveAssemblyColors), one per location cache slot of the numbering schemes.
+    struct AssemblyColoring {
+        /// Element numbers of each colour, in increasing order.
+        std::vector< IntArray > colors;
+        /// Dof::giveNumberingEpoch() when built (-1: not built).
+        long epoch = -1;
+        /// Number of elements when built.
+        int nelem = -1;
+    };
+    AssemblyColoring assemblyColoring [ 2 ];
+    /// Builds the colouring of given numbering scheme into c.
+    void buildAssemblyColoring(AssemblyColoring &c, const UnknownNumberingScheme &s);
 
     // shared element boundary entities (edges & surfaces)
     std::vector<std::unique_ptr<SharedBoundaryEntity>> sharedBoundaryEntities;
@@ -165,6 +179,22 @@ public:
     void buildElementColoring();
     /** Returns element color as determined by coloring algorithm*/
     int getElementColor(int e);
+
+    /**
+     * Colouring of the elements for assembly without locks: two elements whose location arrays
+     * (in the given numbering) share an equation have different colours, so the elements of one
+     * colour can be assembled into a matrix or vector from several threads at the same time.
+     * Unlike buildElementColoring (elements sharing a node), the location arrays also capture
+     * equations shared through slave DOFs (hanging nodes, rigid arms, linear constraints).
+     *
+     * Greedy colouring in element order; the elements of a colour are in increasing order.
+     * Built when first needed and rebuilt when the equation numbering changes
+     * (Dof::giveNumberingEpoch) or elements are added; call it outside of parallel regions.
+     * @param s Numbering scheme; only the schemes with a location cache slot (the default
+     * equation numberings, see UnknownNumberingScheme::giveLocationCacheSlot) are supported.
+     * @return Element numbers of each colour, nullptr if the scheme is not supported.
+     */
+    const std::vector< IntArray > *giveAssemblyColors(const UnknownNumberingScheme &s);
 
 
     /** Build list of shared element edges and surfaces */

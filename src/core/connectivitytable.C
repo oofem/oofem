@@ -38,6 +38,9 @@
 #include "dofmanager.h"
 #include "feinterpol.h"
 #include "intarray.h"
+#include "dof.h"
+#include "logger.h"
+#include "unknownnumberingscheme.h"
 #include <set>
 
 
@@ -55,6 +58,9 @@ ConnectivityTable :: reset()
 {
     nodalConnectivityFlag = 0;
     elementColoringFlag = false;
+    for ( auto &c : assemblyColoring ) {
+        c.epoch = -1;
+    }
 }
 
 void
@@ -214,6 +220,109 @@ ConnectivityTable::buildElementColoring() {
         elementColoringFlag = true;
     }
 }
+
+const std::vector< IntArray > *
+ConnectivityTable :: giveAssemblyColors(const UnknownNumberingScheme &s)
+{
+    int slot = s.giveLocationCacheSlot();
+    if ( slot < 0 || slot > 1 ) {
+        return nullptr;
+    }
+    AssemblyColoring &c = this->assemblyColoring [ slot ];
+    if ( c.epoch != Dof :: giveNumberingEpoch() || c.nelem != domain->giveNumberOfElements() ) {
+#ifdef _OPENMP
+        omp_set_lock(&initLock);
+#endif
+        if ( c.epoch != Dof :: giveNumberingEpoch() || c.nelem != domain->giveNumberOfElements() ) {
+            this->buildAssemblyColoring(c, s);
+        }
+#ifdef _OPENMP
+        omp_unset_lock(&initLock);
+#endif
+    }
+    return & c.colors;
+}
+
+
+void
+ConnectivityTable :: buildAssemblyColoring(AssemblyColoring &c, const UnknownNumberingScheme &s)
+{
+    // the epoch is read before the location arrays: a renumbering during the build makes it stale
+    long epoch = Dof :: giveNumberingEpoch();
+    int nelem = domain->giveNumberOfElements();
+
+    // equation -> elements using it (CSR)
+    std::vector< IntArray > locs(nelem);
+    int neq = 0;
+    for ( int i = 1; i <= nelem; i++ ) {
+        domain->giveElement(i)->giveLocationArray(locs [ i - 1 ], s);
+        for ( int eq : locs [ i - 1 ] ) {
+            neq = std::max(neq, eq);
+        }
+    }
+    std::vector< int > start(neq + 2, 0);
+    for ( auto &loc : locs ) {
+        for ( int eq : loc ) {
+            if ( eq > 0 ) {
+                start [ eq + 1 ]++;
+            }
+        }
+    }
+    for ( int eq = 1; eq <= neq; eq++ ) {
+        start [ eq + 1 ] += start [ eq ];
+    }
+    std::vector< int > elems(start [ neq + 1 ]), fill(start.begin(), start.end() - 1);
+    for ( int i = 1; i <= nelem; i++ ) {
+        for ( int eq : locs [ i - 1 ] ) {
+            if ( eq > 0 ) {
+                elems [ fill [ eq ]++ ] = i;
+            }
+        }
+    }
+
+    // greedy colouring in element order: the smallest colour not used by an element sharing an
+    // equation (an element may list an equation twice, its own colour is not set yet)
+    std::vector< int > color(nelem + 1, -1), usedBy;
+    int ncolors = 0;
+    for ( int i = 1; i <= nelem; i++ ) {
+        for ( int eq : locs [ i - 1 ] ) {
+            if ( eq <= 0 ) {
+                continue;
+            }
+            for ( int k = start [ eq ]; k < start [ eq + 1 ]; k++ ) {
+                int ci = color [ elems [ k ] ];
+                if ( ci >= 0 ) {
+                    usedBy [ ci ] = i;
+                }
+            }
+        }
+        int ci = 0;
+        while ( ci < ncolors && usedBy [ ci ] == i ) {
+            ci++;
+        }
+        if ( ci == ncolors ) {
+            ncolors++;
+            usedBy.push_back(0);
+        }
+        color [ i ] = ci;
+    }
+
+    c.colors.assign(ncolors, IntArray());
+    std::vector< int > count(ncolors, 0);
+    for ( int i = 1; i <= nelem; i++ ) {
+        count [ color [ i ] ]++;
+    }
+    for ( int k = 0; k < ncolors; k++ ) {
+        c.colors [ k ].preallocate(count [ k ]);
+    }
+    for ( int i = 1; i <= nelem; i++ ) {
+        c.colors [ color [ i ] ].followedBy(i);
+    }
+    c.epoch = epoch;
+    c.nelem = nelem;
+    OOFEM_LOG_DEBUG("ConnectivityTable: assembly colouring of %d elements, %d colours\n", nelem, ncolors);
+}
+
 
 int 
 ConnectivityTable::getElementColor(int e) {
