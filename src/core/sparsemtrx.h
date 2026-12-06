@@ -81,6 +81,19 @@ protected:
      */
     SparseMtrxVersionType version;
 
+    /// True between beginConcurrentAssembly and endConcurrentAssembly (see there).
+    bool concurrentAssembly = false;
+    /**
+     * Increments the version after a change of the receiver. During a concurrent assembly the
+     * increment is left to endConcurrentAssembly: several threads assembling at the same time
+     * would otherwise race on the shared counter.
+     */
+    void bumpVersion() {
+        if ( !this->concurrentAssembly ) {
+            this->version++;
+        }
+    }
+
 public:
     /**
      * Constructor, creates (n,m) sparse matrix. Due to sparsity character of matrix,
@@ -92,6 +105,21 @@ public:
 
     /// Return receiver version.
     SparseMtrxVersionType giveVersion() { return this->version; }
+
+    /**
+     * Whether assemble may be called from several threads at the same time, provided that the
+     * calls touch disjoint sets of equations (between beginConcurrentAssembly and
+     * endConcurrentAssembly). True for formats whose assemble only adds into entries of a
+     * structure built beforehand (no allocation, no other shared state).
+     */
+    virtual bool supportsConcurrentAssembly() const { return false; }
+    /// Starts an assembly from several threads, see supportsConcurrentAssembly.
+    void beginConcurrentAssembly() { this->concurrentAssembly = true; }
+    /// Ends an assembly from several threads; the receiver's version is incremented once.
+    void endConcurrentAssembly() {
+        this->concurrentAssembly = false;
+        this->version++;
+    }
 
     /**
      * Checks size of receiver towards requested bounds.

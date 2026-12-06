@@ -114,7 +114,7 @@ Skyline :: at(int i, int j)
         //
     }
 
-    this->version++;
+    this->bumpVersion();
     return mtrx [ ind ];
 }
 
@@ -218,7 +218,7 @@ int Skyline :: assemble(const IntArray &loc, const FloatMatrix &mat)
         }
     }
 
-    this->version++;
+    this->bumpVersion();
     return 1;
 }
 
@@ -239,7 +239,7 @@ int Skyline :: assemble(const IntArray &rloc, const IntArray &cloc, const FloatM
         }
     }
 
-    this->version++;
+    this->bumpVersion();
 
     return 1;
 }

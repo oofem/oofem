@@ -310,7 +310,7 @@ int CompCol :: assemble(const IntArray &loc, const FloatMatrix &mat)
     }
 
     // increment version
-    this->version++;
+    this->bumpVersion();
 
     return 1;
 }
@@ -349,7 +349,7 @@ int CompCol :: assemble(const IntArray &rloc, const IntArray &cloc, const FloatM
         }
     }
 
-    this->version++;
+    this->bumpVersion();
 
     return 1;
 }

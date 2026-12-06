@@ -266,7 +266,7 @@ int SymCompCol :: assemble(const IntArray &loc, const FloatMatrix &mat)
         }
     }
 
-    this->version++;
+    this->bumpVersion();
 
     return 1;
 }
@@ -304,7 +304,7 @@ int SymCompCol :: assemble(const IntArray &rloc, const IntArray &cloc, const Flo
         }
     }
 
-    this->version++;
+    this->bumpVersion();
 
     return 1;
 }
