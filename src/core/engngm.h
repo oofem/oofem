@@ -458,6 +458,14 @@ public:
     virtual void resetRenumberFlag() { this->renumberFlag = false; }
     /// Sets the profile optimization of the equation numbering (Sloan): 1 on, 0 off, -1 default (on unless parallel).
     void setProfileOptimization(int flag) { this->profileOpt = flag; }
+    /**
+     * Whether a matrix is to be assembled by colours of elements (without locks, see
+     * ConnectivityTable::giveAssemblyColors) rather than in element order with a lock: when the
+     * matrix supports concurrent assembly (SparseMtrx::supportsConcurrentAssembly) and enough
+     * threads are available (8 by default, OOFEM_ASSEMBLY_COLOR_MIN_THREADS). Also used by the
+     * assembly loops outside of EngngModel (the MPM integrals).
+     */
+    static bool useColoredAssembly(const SparseMtrx &answer);
 
     /**
      * Returns the user time of the current simulation step in seconds.

@@ -989,14 +989,17 @@ int giveColoredAssemblyMinThreads()
     }();
     return minThreads;
 }
-
-/// Whether answer is to be assembled by colours (lock-free) with the current number of threads.
-bool useColoredAssembly(const SparseMtrx &answer)
-{
-    return answer.supportsConcurrentAssembly() && omp_get_max_threads() >= giveColoredAssemblyMinThreads();
-}
 } // end anonymous namespace
 #endif
+
+bool EngngModel :: useColoredAssembly(const SparseMtrx &answer)
+{
+#ifdef _OPENMP
+    return answer.supportsConcurrentAssembly() && omp_get_max_threads() >= giveColoredAssemblyMinThreads();
+#else
+    return false;
+#endif
+}
 
 void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAssembler &ma,
                             const UnknownNumberingScheme &s, Domain *domain)
