@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -263,8 +264,13 @@ namespace {
 /// Writes an XML input whose top <oofem> element carries the given attributes and returns its top record.
 std::shared_ptr< InputRecord > xmlTop(std::shared_ptr< XMLDataReader > &reader, const std::string &attributes)
 {
+    // catch_discover_tests runs every TEST_CASE in its own process, and ctest --parallel runs them at
+    // the same time: the counter alone repeats across processes, so a per-process random tag keeps
+    // the file of one test from being overwritten or removed by another.
+    static const auto processTag = std::random_device {}();
     static int counter = 0;
-    auto path = std::filesystem::temp_directory_path() / ( "oofem_test_inputrecord_" + std::to_string(counter++) + ".xml" );
+    auto path = std::filesystem::temp_directory_path() /
+                ( "oofem_test_inputrecord_" + std::to_string(processTag) + "_" + std::to_string(counter++) + ".xml" );
     {
         std::ofstream f(path);
         f << "<oofem version=\"2\" " << attributes << ">\n"
