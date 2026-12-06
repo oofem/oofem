@@ -49,6 +49,10 @@
 #include "engngm.h"
 #include "mathfem.h"
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
 namespace oofem {
 REGISTER_BoundaryCondition(TransverseReinfConstraint);
 
@@ -219,8 +223,15 @@ void TransverseReinfConstraint :: assemble(SparseMtrx &answer, TimeStep *tStep,
                 Klam.negated();
                 KlamT.beTranspositionOf(Klam);
 
+                // active boundary conditions are assembled in parallel: the lock guards the writes into answer
+#ifdef _OPENMP
+                if ( lock ) omp_set_lock(static_cast< omp_lock_t * >( lock ) );
+#endif
                 answer.assemble(lambda_loc_r, loc_c, Klam);
                 answer.assemble(loc_r, lambda_loc_c, KlamT);
+#ifdef _OPENMP
+                if ( lock ) omp_unset_lock(static_cast< omp_lock_t * >( lock ) );
+#endif
             }
         } else {
             OOFEM_ERROR("Steel/concrete element mismatch")
