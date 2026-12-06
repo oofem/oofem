@@ -230,8 +230,8 @@ protected:
     IntArray domainPrescribedNeqs;
     /// Renumbering flag (renumbers equations after each step, necessary if Dirichlet BCs change).
     bool renumberFlag;
-    /// Profile optimized numbering flag (using Sloan's algorithm).
-    bool profileOpt;
+    /// Profile optimization (Sloan) of the equation numbering: 1 on, 0 off, -1 not given = on unless parallel.
+    int profileOpt;
     /// Equation numbering completed flag.
     int equationNumberingCompleted;
     /// Number of meta steps.
@@ -456,7 +456,7 @@ public:
     virtual void setRenumberFlag() { this->renumberFlag = true; }
     /// Sets the renumber flag to false.
     virtual void resetRenumberFlag() { this->renumberFlag = false; }
-    /// Sets the profile optimization of the equation numbering (Sloan), see profileOpt.
+    /// Sets the profile optimization of the equation numbering (Sloan): 1 on, 0 off, -1 default (on unless parallel).
     void setProfileOptimization(int flag) { this->profileOpt = flag; }
 
     /**

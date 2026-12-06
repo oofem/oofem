@@ -120,7 +120,7 @@ EngngModel :: EngngModel(int i, EngngModel *_master) : domainNeqs(), domainPresc
     equationNumberingCompleted = 0;
     ndomains = 0;
     nMetaSteps = 0;
-    profileOpt = false;
+    profileOpt = -1;
     nonLinFormulation = UNKNOWN;
 
 
@@ -311,7 +311,7 @@ EngngModel :: initializeFrom(const std::shared_ptr<InputRecord> &ir)
 
     renumberFlag = false;
     IR_GIVE_OPTIONAL_FIELD(ir, renumberFlag, _IFT_EngngModel_renumberFlag);
-    profileOpt = false;
+    profileOpt = -1;
     IR_GIVE_OPTIONAL_FIELD(ir, profileOpt, _IFT_EngngModel_profileOpt);
 
     // get explicit nmsteps param (text), or size of the <Metasteps> sub-group (xml)
@@ -478,7 +478,10 @@ EngngModel :: forceEquationNumbering(int id)
     this->domainNeqs.at(id) = 0;
     this->domainPrescribedNeqs.at(id) = 0;
 
-    if ( !this->profileOpt ) {
+    // Sloan's profile reduction is the default (it costs little and the skyline solvers gain much);
+    // it does not work in parallel mode, where it is used only on request.
+    bool useSloan = this->profileOpt > 0 || ( this->profileOpt < 0 && !this->isParallel() );
+    if ( !useSloan ) {
         for ( auto &node : domain->giveDofManagers() ) {
             node->askNewEquationNumbers(currStep);
         }

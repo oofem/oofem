@@ -77,9 +77,11 @@ meta-step records in meta-step syntax.
     ``-rn`` command line flag.
 
 :optparam:`profileopt{in}`
-    A nonzero value turns on equation renumbering to optimise the profile of
-    the characteristic matrix, using Sloan's algorithm.  Profile optimisation is
-    off by default, and does not work in parallel mode.
+    Equation renumbering to optimise the profile of the characteristic matrix,
+    using Sloan's algorithm.  Profile optimisation is on by default in serial
+    runs (it costs little, and solvers with a profile storage such as the
+    skyline gain much); ``profileopt 0`` turns it off.  It does not work in
+    parallel mode, where it is off unless requested.
 
 :param:`attributes{s}`
     The analysis and solver attributes valid for the solution steps of the

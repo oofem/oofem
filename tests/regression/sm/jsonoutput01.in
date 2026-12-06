@@ -2,7 +2,9 @@ jsonoutput01.out
 Structured (JSON Lines) output of a 2d beam frame (jsonoutput module), based on beam2d_1
 #only momentum influence to the displacements is taken into account
 #beamShearCoeff is artificially enlarged.
-StaticStructural nsteps 3 nmodules 2
+# profileopt 0: the penalty stiffnesses (area 1.e8, beamShearCoeff 1.e18) make the system so ill-conditioned
+# that the reactions depend on the equation order at 1e-5, the tolerance of the 5-digit reference values
+StaticStructural nsteps 3 profileopt 0 nmodules 2
 #vtkxml tstep_all primvars 1 1 vars 1 7 stype 0
 jsonoutput tstep_all
 errorcheck
