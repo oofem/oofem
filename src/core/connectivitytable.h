@@ -186,6 +186,16 @@ public:
      */
     const std::vector< IntArray > *giveAssemblyColors(const UnknownNumberingScheme &s);
 
+    /**
+     * Greedy colouring of items (elements, groups of element contributions, ...) by the equations
+     * they write: two items whose lists share a (positive) equation get different colours. The items
+     * are coloured in the given order: each one gets the smallest colour not used by the items
+     * coloured before it that share an equation with it.
+     * @param locs Equations (location array) of each item; zeros and negative entries are ignored.
+     * @return The indices (from 0) of the items of each colour, in increasing order.
+     */
+    static std::vector< IntArray > colorByEquations(const std::vector< IntArray > &locs);
+
 
     /** Build list of shared element edges and surfaces */
     void buildSharedBoundaryEntities(Domain *d); 

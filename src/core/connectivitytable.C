@@ -42,6 +42,7 @@
 #include "logger.h"
 #include "unknownnumberingscheme.h"
 #include <set>
+#include <algorithm>
 
 
 namespace oofem {
@@ -214,22 +215,18 @@ ConnectivityTable :: giveAssemblyColors(const UnknownNumberingScheme &s)
 }
 
 
-void
-ConnectivityTable :: buildAssemblyColoring(AssemblyColoring &c, const UnknownNumberingScheme &s)
+std::vector< IntArray >
+ConnectivityTable :: colorByEquations(const std::vector< IntArray > &locs)
 {
-    // the epoch is read before the location arrays: a renumbering during the build makes it stale
-    long epoch = Dof :: giveNumberingEpoch();
-    int nelem = domain->giveNumberOfElements();
-
-    // equation -> elements using it (CSR)
-    std::vector< IntArray > locs(nelem);
+    int n = (int)locs.size();
     int neq = 0;
-    for ( int i = 1; i <= nelem; i++ ) {
-        domain->giveElement(i)->giveLocationArray(locs [ i - 1 ], s);
-        for ( int eq : locs [ i - 1 ] ) {
+    for ( auto &loc : locs ) {
+        for ( int eq : loc ) {
             neq = std::max(neq, eq);
         }
     }
+
+    // equation -> items using it (CSR)
     std::vector< int > start(neq + 2, 0);
     for ( auto &loc : locs ) {
         for ( int eq : loc ) {
@@ -241,26 +238,26 @@ ConnectivityTable :: buildAssemblyColoring(AssemblyColoring &c, const UnknownNum
     for ( int eq = 1; eq <= neq; eq++ ) {
         start [ eq + 1 ] += start [ eq ];
     }
-    std::vector< int > elems(start [ neq + 1 ]), fill(start.begin(), start.end() - 1);
-    for ( int i = 1; i <= nelem; i++ ) {
-        for ( int eq : locs [ i - 1 ] ) {
+    std::vector< int > items(start [ neq + 1 ]), fill(start.begin(), start.end() - 1);
+    for ( int i = 0; i < n; i++ ) {
+        for ( int eq : locs [ i ] ) {
             if ( eq > 0 ) {
-                elems [ fill [ eq ]++ ] = i;
+                items [ fill [ eq ]++ ] = i;
             }
         }
     }
 
-    // greedy colouring in element order: the smallest colour not used by an element sharing an
-    // equation (an element may list an equation twice, its own colour is not set yet)
-    std::vector< int > color(nelem + 1, -1), usedBy;
+    // greedy colouring in the given order: the smallest colour not used by an item sharing an
+    // equation (an item may list an equation twice, its own colour is not set yet)
+    std::vector< int > color(n, -1), usedBy;
     int ncolors = 0;
-    for ( int i = 1; i <= nelem; i++ ) {
-        for ( int eq : locs [ i - 1 ] ) {
+    for ( int i = 0; i < n; i++ ) {
+        for ( int eq : locs [ i ] ) {
             if ( eq <= 0 ) {
                 continue;
             }
             for ( int k = start [ eq ]; k < start [ eq + 1 ]; k++ ) {
-                int ci = color [ elems [ k ] ];
+                int ci = color [ items [ k ] ];
                 if ( ci >= 0 ) {
                     usedBy [ ci ] = i;
                 }
@@ -272,25 +269,46 @@ ConnectivityTable :: buildAssemblyColoring(AssemblyColoring &c, const UnknownNum
         }
         if ( ci == ncolors ) {
             ncolors++;
-            usedBy.push_back(0);
+            usedBy.push_back(-1);
         }
         color [ i ] = ci;
     }
 
-    c.colors.assign(ncolors, IntArray());
+    std::vector< IntArray > colors(ncolors);
     std::vector< int > count(ncolors, 0);
-    for ( int i = 1; i <= nelem; i++ ) {
+    for ( int i = 0; i < n; i++ ) {
         count [ color [ i ] ]++;
     }
     for ( int k = 0; k < ncolors; k++ ) {
-        c.colors [ k ].preallocate(count [ k ]);
+        colors [ k ].preallocate(count [ k ]);
     }
+    for ( int i = 0; i < n; i++ ) {
+        colors [ color [ i ] ].followedBy(i);
+    }
+    return colors;
+}
+
+
+void
+ConnectivityTable :: buildAssemblyColoring(AssemblyColoring &c, const UnknownNumberingScheme &s)
+{
+    // the epoch is read before the location arrays: a renumbering during the build makes it stale
+    long epoch = Dof :: giveNumberingEpoch();
+    int nelem = domain->giveNumberOfElements();
+
+    std::vector< IntArray > locs(nelem);
     for ( int i = 1; i <= nelem; i++ ) {
-        c.colors [ color [ i ] ].followedBy(i);
+        domain->giveElement(i)->giveLocationArray(locs [ i - 1 ], s);
+    }
+    c.colors = colorByEquations(locs);
+    for ( auto &elems : c.colors ) {
+        for ( int &e : elems ) {
+            e++; // element numbers from the indices
+        }
     }
     c.epoch = epoch;
     c.nelem = nelem;
-    OOFEM_LOG_DEBUG("ConnectivityTable: assembly colouring of %d elements, %d colours\n", nelem, ncolors);
+    OOFEM_LOG_DEBUG("ConnectivityTable: assembly colouring of %d elements, %d colours\n", nelem, (int)c.colors.size());
 }
 
 
