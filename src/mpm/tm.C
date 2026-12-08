@@ -415,7 +415,9 @@ private:
 const FEI3dHexaLin TMBrick11::uInterpol;
 const FEI3dHexaLin TMBrick11::tInterpol;
 const Variable TMBrick11::t(&TMBrick11::tInterpol, FT_Temperature, Variable::VariableType::scalar, 1, NULL, {10});
-const Variable TMBrick11::u(&TMBrick11::uInterpol, FT_Displacements, Variable::VariableType::vector, 3, NULL, {1,2,3});
+// u uses the same interpolation object as tInterpol: the interpolations are the same, and the per-thread dN/dx of an
+// integration point (MPElement::evaldNdx, kept per interpolation object) is then computed once for both fields
+const Variable TMBrick11::u(&TMBrick11::tInterpol, FT_Displacements, Variable::VariableType::vector, 3, NULL, {1,2,3});
 
 #define _IFT_TMBrick11_Name "tmbrick11"
 REGISTER_Element(TMBrick11)
@@ -508,7 +510,9 @@ private:
 const FEI3dTetLin TMTetra11::uInterpol;
 const FEI3dTetLin TMTetra11::tInterpol;
 const Variable TMTetra11::t(&TMTetra11::tInterpol, FT_Temperature, Variable::VariableType::scalar, 1, NULL, {10});
-const Variable TMTetra11::u(&TMTetra11::uInterpol, FT_Displacements, Variable::VariableType::vector, 3, NULL, {1,2,3});
+// u uses the same interpolation object as tInterpol: the interpolations are the same, and the per-thread dN/dx of an
+// integration point (MPElement::evaldNdx, kept per interpolation object) is then computed once for both fields
+const Variable TMTetra11::u(&TMTetra11::tInterpol, FT_Displacements, Variable::VariableType::vector, 3, NULL, {1,2,3});
 
 #define _IFT_TMTetra11_Name "tmtetra11"
 REGISTER_Element(TMTetra11)
