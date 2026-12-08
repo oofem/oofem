@@ -44,6 +44,7 @@
 #include "intarray.h"
 #include "generalboundarycondition.h"
 
+#include <algorithm>
 #include <memory>
 #include <ctime>
 #include <set>
@@ -409,14 +410,14 @@ SloanGraph :: assignNewNumbers()
     //std::list<int>::iterator next;
 
     Start = this->startNode;
-    this->queue.clear();
-    this->queue.push_back(Start);
+    this->clearQueue();
     this->giveNode(Start).setStatus(SloanGraphNode :: Preactive);
+    this->insertIntoQueue(Start);
 
 #ifdef MDC
     for ( ; ; ) {
 #endif
-    while ( !this->queue.empty() ) {
+    while ( this->queueSize > 0 ) {
         // finds top priority, returns the corresponding node and deletes the entry
         inext = findTopPriorityInQueue();
         // this->queue.erase(next); - done by findTopPriority
@@ -439,9 +440,9 @@ SloanGraph :: assignNewNumbers()
     // proceed next subdomain
     this->initStatusAndPriority();
     Start = this->startNode;
-    this->queue.clear();
-    this->queue.push_back(Start);
+    this->clearQueue();
     this->giveNode(Start).setStatus(SloanGraphNode :: Preactive);
+    this->insertIntoQueue(Start);
 }
 #else
     if ( labeledNodes != domain->giveNumberOfDofManagers() ) {
@@ -460,7 +461,7 @@ SloanGraph :: insertNeigborsOf(int next)
     for ( int nodeNum: node.giveNeighborList() ) {
         if ( this->giveNode(nodeNum).giveStatus() == SloanGraphNode :: Inactive ) {
             this->giveNode(nodeNum).setStatus(SloanGraphNode :: Preactive);
-            this->queue.push_front(nodeNum);
+            this->insertIntoQueue(nodeNum);
         }
     }
 }
@@ -476,15 +477,17 @@ SloanGraph :: modifyPriorityAround(int next)
         if ( neighborNode.giveStatus() == SloanGraphNode :: Preactive ) {
             neighborNode.increasePriorityBy(WeightDegree);
             neighborNode.setStatus(SloanGraphNode :: Active);
+            this->updateInQueue(nodeNum);
             for ( int nnodeNum: neighborNode.giveNeighborList() ) {
                 SloanGraphNode &neighborOfNeighbor = this->giveNode(nnodeNum);
                 status = neighborOfNeighbor.giveStatus();
                 if ( status == SloanGraphNode :: Active || status == SloanGraphNode :: Preactive ) {
                     neighborOfNeighbor.increasePriorityBy(WeightDegree);
+                    this->updateInQueue(nnodeNum);
                 } else if ( status == SloanGraphNode :: Inactive ) {
                     neighborOfNeighbor.increasePriorityBy(WeightDegree);
-                    this->queue.push_front(nnodeNum);
                     neighborOfNeighbor.setStatus(SloanGraphNode :: Preactive);
+                    this->insertIntoQueue(nnodeNum);
                 }
             }
         }
@@ -494,23 +497,48 @@ SloanGraph :: modifyPriorityAround(int next)
 int
 SloanGraph :: findTopPriorityInQueue()
 {
-    int candidate = 0, priority, pmax = -WeightDegree * ( domain->giveNumberOfDofManagers() + 1 );
-    std :: list< int > :: iterator toDel;
-
-    for ( auto pos = queue.begin(); pos != queue.end(); ++pos ) {
-        priority = this->giveNode(* pos).givePriority();
-        if ( pmax < priority ) {
-            pmax = priority;
-            toDel = pos;
-            candidate = * pos;
+    // the heap replaces a scan of a list (newest entries first) for the first node of the highest
+    // priority, which made the numbering quadratic in the size of the front
+    while ( !this->queue.empty() ) {
+        std :: pop_heap( this->queue.begin(), this->queue.end() );
+        QueueEntry top = this->queue.back();
+        this->queue.pop_back();
+        SloanGraphNode &node = this->giveNode(top.node);
+        if ( node.giveStatus() != SloanGraphNode :: Postactive && node.givePriority() == top.priority ) {
+            this->queueSize--;
+            return top.node;
         }
+        // outdated: the node was numbered, or its priority has grown since (a newer entry exists)
     }
+    return 0;
+}
 
-    if ( candidate ) {
-        this->queue.erase(toDel);
+void
+SloanGraph :: clearQueue()
+{
+    this->queue.clear();
+    this->queueOrder.assign(this->nodes.size(), 0);
+    this->queueSize = 0;
+    this->queueCounter = 0;
+}
+
+void
+SloanGraph :: insertIntoQueue(int node)
+{
+    this->queueOrder [ node - 1 ] = ++this->queueCounter;
+    this->queueSize++;
+    this->queue.push_back( { this->giveNode(node).givePriority(), this->queueOrder [ node - 1 ], node } );
+    std :: push_heap( this->queue.begin(), this->queue.end() );
+}
+
+void
+SloanGraph :: updateInQueue(int node)
+{
+    if ( this->WeightDegree == 0 ) {
+        return; // the priority has not changed
     }
-
-    return candidate;
+    this->queue.push_back( { this->giveNode(node).givePriority(), this->queueOrder [ node - 1 ], node } );
+    std :: push_heap( this->queue.begin(), this->queue.end() );
 }
 
 

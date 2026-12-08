@@ -100,8 +100,25 @@ private:
     int startNode;
     /// End peripheral node.
     int endNode;
-    /// Priority queue of active or preactive nodes.
-    std :: list< int >queue;
+    /**
+     * Priority queue of the active and preactive nodes: a binary max-heap (std::push_heap) of entries
+     * (priority, insertion order, node). A node whose priority grows gets a new entry; the outdated
+     * ones (lower priority, or the node already numbered) are skipped when they come to the top.
+     * Among the nodes of the same priority, the one inserted last comes first (the order of the
+     * former list scan, which the numbering keeps).
+     */
+    struct QueueEntry {
+        int priority;
+        long order;
+        int node;
+        bool operator < (const QueueEntry &o) const { return priority < o.priority || ( priority == o.priority && order < o.order ); }
+    };
+    std :: vector< QueueEntry >queue;
+    /// Insertion order of the nodes into the queue (index node - 1).
+    std :: vector< long >queueOrder;
+    /// Number of the nodes in the queue (not yet numbered).
+    int queueSize = 0;
+    long queueCounter = 0;
     /// Integer distance weight.
     int WeightDistance;
     /// Integer degree weight.
@@ -216,6 +233,12 @@ private:
     void modifyPriorityAround(int);
     /// Finds node with highest priority in queue, removes its entry and returns its number.
     int findTopPriorityInQueue();
+    /// Empties the queue.
+    void clearQueue();
+    /// Inserts a node into the queue (with its current priority).
+    void insertIntoQueue(int node);
+    /// Records the grown priority of a node in the queue.
+    void updateInQueue(int node);
 #ifdef MDC
     /// Numbers isolated nodes (those with degree equal to 0).
     void numberIsolatedNodes(int &NextNumber, int &labeledNodes);
