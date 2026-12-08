@@ -291,6 +291,13 @@ public:
     void giveLocationArray(IntArray &locationArray, const UnknownNumberingScheme &s, IntArray *dofIds = NULL) const;
     void giveLocationArray(IntArray &locationArray, const IntArray &dofIDMask, const UnknownNumberingScheme &s, IntArray *dofIds = NULL) const;
     /**
+     * The cached location array of the receiver for a scheme (see giveLocationArray()), without copying it, and the
+     * ids of its DOFs if dofIds is given; nullptr if the scheme has no cache slot (then use giveLocationArray()).
+     * The arrays stay valid until the equation numbering or the DOFs change; they belong to the receiver, so they are
+     * not to be kept beyond the computation they are taken for.
+     */
+    const IntArray *giveCachedLocationArray(const UnknownNumberingScheme &s, const IntArray **dofIds = nullptr) const;
+    /**
      * Returns the location array for the boundary of the element.
      * Only takes into account nodes in the bNodes vector.
      */

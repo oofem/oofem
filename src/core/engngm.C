@@ -1599,10 +1599,17 @@ void EngngModel :: assembleVectorFromElements(FloatArray &answer, TimeStep *tSte
                 if ( element->giveRotationMatrix(R) ) {
                     charVec.rotatedWith(R, 't');
                 }
-                va.locationFromElement(loc, *element, s, & dofids);
-                localAnswer.assemble(charVec, loc);
+                // the arrays kept by the element when there are, instead of copies (see cachedLocationFromElement)
+                const IntArray *cdofids = nullptr;
+                const IntArray *cloc = va.cachedLocationFromElement(*element, s, localNorms ? & cdofids : nullptr);
+                if ( !cloc ) {
+                    va.locationFromElement(loc, *element, s, & dofids);
+                    cloc = & loc;
+                    cdofids = & dofids;
+                }
+                localAnswer.assemble(charVec, * cloc);
                 if ( localNorms ) {
-                    localNorms->assembleSquared(charVec, dofids);
+                    localNorms->assembleSquared(charVec, * cdofids);
                 }
             }
         }

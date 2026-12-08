@@ -62,6 +62,11 @@ void VectorAssembler :: locationFromElement(IntArray& loc, Element& element, con
     element.giveLocationArray(loc, s, dofIds);
 }
 
+const IntArray *VectorAssembler :: cachedLocationFromElement(Element &element, const UnknownNumberingScheme &s, const IntArray **dofIds) const
+{
+    return element.giveCachedLocationArray(s, dofIds);
+}
+
 void VectorAssembler :: locationFromElementNodes(IntArray& loc, Element& element, const IntArray& bNodes, const UnknownNumberingScheme& s, IntArray* dofIds) const
 {
     element.giveBoundaryLocationArray(loc, bNodes, s, dofIds);

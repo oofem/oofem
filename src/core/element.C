@@ -513,10 +513,26 @@ Element :: giveBoundaryLoadArray()
 void
 Element :: giveLocationArray(IntArray &locationArray, const UnknownNumberingScheme &s, IntArray *dofIdArray) const
 {
-    int slot = s.giveLocationCacheSlot();
-    if ( slot < 0 || slot > 1 ) {
+    const IntArray *ids = nullptr;
+    const IntArray *loc = this->giveCachedLocationArray(s, dofIdArray ? & ids : nullptr);
+    if ( !loc ) {
         this->computeLocationArray(locationArray, s, dofIdArray);
         return;
+    }
+    // The callers reuse their arrays across elements, so these copies usually do not allocate.
+    locationArray = * loc;
+    if ( dofIdArray ) {
+        * dofIdArray = * ids;
+    }
+}
+
+
+const IntArray *
+Element :: giveCachedLocationArray(const UnknownNumberingScheme &s, const IntArray **dofIdArray) const
+{
+    int slot = s.giveLocationCacheSlot();
+    if ( slot < 0 || slot > 1 ) {
+        return nullptr;
     }
 
     // The cached arrays are valid as long as no DOF got a new equation number and no DOF was
@@ -540,11 +556,10 @@ Element :: giveLocationArray(IntArray &locationArray, const UnknownNumberingSche
         OOFEM_ERROR("Stale cached location array of element %d (scheme slot %d)", this->giveNumber(), slot);
     }
 #endif
-    // The callers reuse their arrays across elements, so these copies usually do not allocate.
-    locationArray = c.loc [ slot ];
     if ( dofIdArray ) {
-        * dofIdArray = c.dofIds;
+        * dofIdArray = & c.dofIds;
     }
+    return & c.loc [ slot ];
 }
 
 

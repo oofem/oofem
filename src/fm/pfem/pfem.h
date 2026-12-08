@@ -87,6 +87,7 @@ public:
 
     void vectorFromElement(FloatArray &vec, Element &element, TimeStep *tStep, ValueModeType mode) const override;
     void locationFromElement(IntArray &loc, Element &element, const UnknownNumberingScheme &s, IntArray *dofIds = nullptr) const override;
+    const IntArray *cachedLocationFromElement(Element &, const UnknownNumberingScheme &, const IntArray ** = nullptr) const override { return nullptr; }
 };
 
 /**
@@ -96,6 +97,7 @@ class PFEMLaplaceVelocityAssembler : public VectorAssembler
 {
     void vectorFromElement(FloatArray &vec, Element &element, TimeStep *tStep, ValueModeType mode) const override;
     void locationFromElement(IntArray &loc, Element &element, const UnknownNumberingScheme &s, IntArray *dofIds = nullptr) const override;
+    const IntArray *cachedLocationFromElement(Element &, const UnknownNumberingScheme &, const IntArray ** = nullptr) const override { return nullptr; }
 };
 
 /**
@@ -105,6 +107,7 @@ class PFEMMassVelocityAssembler : public VectorAssembler
 {
     void vectorFromElement(FloatArray &vec, Element &element, TimeStep *tStep, ValueModeType mode) const override;
     void locationFromElement(IntArray &loc, Element &element, const UnknownNumberingScheme &s, IntArray *dofIds = nullptr) const override;
+    const IntArray *cachedLocationFromElement(Element &, const UnknownNumberingScheme &, const IntArray ** = nullptr) const override { return nullptr; }
 };
 
 /**
