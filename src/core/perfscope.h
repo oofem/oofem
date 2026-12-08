@@ -52,6 +52,12 @@
  * serial, coarse-grained code (per assembly, per solve), not for per-element or per-integration
  * point code: accumulation is protected by a mutex, so scopes are thread-safe, but a scope entered
  * by several threads at once sums the times of all threads.
+ *
+ * With GCC or Clang on non-Windows platforms, the global operator new is replaced by a counting one
+ * (OOFEM_PERF_COUNT_ALLOCS), and every scope also records the number of allocations made in it by
+ * all threads (allocations per integration point on the hot paths). Every thread counts into its own
+ * slot, so that the counting does not serialize the threads; the counts are summed at the boundaries
+ * of the scopes, which are entered outside of parallel regions.
  */
 
 #include "oofemenv.h"
@@ -60,10 +66,16 @@
 
  #include <chrono>
 
+ #if ( defined(__GNUC__) || defined(__clang__) ) && !defined(_WIN32)
+  #define OOFEM_PERF_COUNT_ALLOCS
+ #endif
+
 namespace oofem {
 namespace perf {
-/// Adds the time of one call of the named scope to the accumulated statistics.
-OOFEM_EXPORT void record(const char *name, double seconds);
+/// Adds the time and the number of allocations of one call of the named scope to the accumulated statistics.
+OOFEM_EXPORT void record(const char *name, double seconds, long allocs = 0);
+/// The number of allocations (operator new) made so far by all threads; 0 if not counted (see OOFEM_PERF_COUNT_ALLOCS).
+OOFEM_EXPORT long allocations();
 /// Reports the accumulated statistics (to the log or to the file given by OOFEM_PERF_JSON).
 OOFEM_EXPORT void report();
 /// Clears the accumulated statistics.
@@ -77,11 +89,15 @@ class Scope
 {
     using Clock = std :: chrono :: steady_clock;
     const char *name;
+    long allocStart;
     Clock :: time_point start;
 
 public:
-    explicit Scope(const char *n) : name(n), start(Clock :: now()) { }
-    ~Scope() { record(name, std :: chrono :: duration< double >(Clock :: now() - start).count() ); }
+    explicit Scope(const char *n) : name(n), allocStart( allocations() ), start(Clock :: now()) { }
+    ~Scope() {
+        double seconds = std :: chrono :: duration< double >(Clock :: now() - start).count();
+        record(name, seconds, allocations() - allocStart);
+    }
     Scope(const Scope &) = delete;
     Scope &operator=(const Scope &) = delete;
 };
