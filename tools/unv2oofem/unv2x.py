@@ -166,8 +166,9 @@ class UNVParser:
                 else:
                     dataline=Line2Int(line1)
                     eltype=dataline[1]
-                    if eltype==11 or eltype==21 or eltype==22:# types of elements which are defined on 3 lines
-                        # 1D elements have an additional line in their definition
+                    if eltype in (11, 21, 22, 23, 24):# types of elements which are defined on 3 lines
+                        # 1D elements (rods and beams, including parabolic beam 24 written by gmsh
+                        # for second order edges) have an additional line with beam orientation data
                         line3=file.readline()
                         cntvt=Line2Int(line3)
                     elif eltype==113:#Quadratic wedge has nodes on 2 lines
