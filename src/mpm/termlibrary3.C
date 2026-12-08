@@ -124,9 +124,10 @@ void BDalphaPiTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint*
 
 void BDalphaPiTerm::evaluate_lin_add (FloatMatrix& answer, double factor, MPElement& e, GaussPoint* gp, TimeStep* tstep) const {
     // B^T D (-alpha Pi) N^T is the outer product of B^T D (-alpha Pi) and N: accumulated directly
-    FloatMatrix D, B;
-    FloatArray alphaPi(6), DaPI, BDaPI, Nt;
+    static thread_local FloatMatrix D, B;
+    static thread_local FloatArray alphaPi, DaPI, BDaPI, Nt;
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, Conductivity, gp, tstep);  // 3x3 in 3D
+    alphaPi.resize(6);
     alphaPi.zero();
     alphaPi(0) = -D(0,0);
     alphaPi(1) = -D(1,1);
@@ -168,8 +169,8 @@ void BTdSigmadT::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp
 
 void BTdSigmadT::evaluate_lin_add (FloatMatrix& answer, double factor, MPElement& e, GaussPoint* gp, TimeStep* tstep) const {
     // dSigma/dT is a single column d, so B^T d N^T is the outer product of B^T d and N: accumulated directly
-    FloatMatrix D, B;
-    FloatArray d, Bd, Nt;
+    static thread_local FloatMatrix D, B;
+    static thread_local FloatArray d, Bd, Nt;
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, DSigmaDT, gp, tstep);
     this->field->interpolation->evalN(Nt, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     evalB(B, this->testField, this->testField->interpolation, e, gp, gp->giveMaterialMode());

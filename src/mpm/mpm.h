@@ -341,7 +341,9 @@ class OOFEM_EXPORT MPElement : public Element {
     template< class Measure >
     void integrateLin(FloatMatrix &answer, const Term &term, IntegrationRule *iRule, TimeStep *tstep, Measure dV) {
         if ( term.isSymmetric(*this) ) {
-            FloatMatrix contrib;
+            // kept per thread (no allocation per element); emptied, as the first term contribution sizes it
+            static thread_local FloatMatrix contrib;
+            contrib.clear();
             for ( GaussPoint *igp : * iRule ) {
                 term.evaluate_lin_add(contrib, dV(igp), *this, igp, tstep);
             }

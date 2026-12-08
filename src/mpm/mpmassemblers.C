@@ -135,8 +135,9 @@ TMLhsAssembler :: TMLhsAssembler(double alpha, double deltaT) :
 
 void TMLhsAssembler :: matrixFromElement(FloatMatrix &answer, Element &el, TimeStep *tStep) const
 {
-    FloatMatrix contrib;
-    IntArray locu, loct;
+    // kept per thread: no allocation per element
+    static thread_local FloatMatrix contrib;
+    static thread_local IntArray locu, loct;
     MPElement *e = dynamic_cast<MPElement*>(&el);
     // all terms of the element are evaluated below; they share the gathered unknowns, dN/dx and dV
     MPElement::EvaluationScope evalScope(*e);
