@@ -1133,10 +1133,8 @@ protected:
 
 public:
     /// Tolerance for comparing accumulated times with a final time, for a step with increment dt.
-    static double giveTimeTolerance(double dt) { return 1.e-6 * fabs(dt); }
-protected:
+    static double giveTimeTolerance(double dt) { return 1.e-6 * std::fabs(dt); }
 
-public:
     /**
      * Prints output of receiver to output domain stream, for given time step.
      * Corresponding function for element gauss points is invoked
