@@ -33,6 +33,8 @@
  */
 
 #include "element.h"
+#include "masterdof.h"
+#include "engngm.h"
 #include "crosssection.h"
 #include "integrationrule.h"
 #include "errorestimator.h"
@@ -72,6 +74,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <typeinfo>
 #include <cassert>
 
 namespace oofem {
@@ -114,9 +117,22 @@ Element :: computeVectorOf(ValueModeType u, TimeStep *tStep, FloatArray &answer)
     this->updateDofListCache();
     if ( !this->dofListCache.transformed ) {
         const auto &dofs = this->dofListCache.dofs;
+        const auto &master = this->dofListCache.master;
         answer.resize( ( int ) dofs.size() );
+        // The queries of the engineering model MasterDof::giveUnknown makes for every DOF, done once here; at
+        // the step when the initial conditions apply, every DOF takes the general path.
+        EngngModel *em = this->giveDomain()->giveEngngModel();
+        bool classic = ( !em->newDofHandling() ) && ( u != VM_Residual );
+        bool icStep = classic && tStep->giveNumber() == em->giveNumberOfTimeStepWhenIcApply();
+        bool dictionary = classic && em->requiresUnknownsDictionaryUpdate();
         for ( std :: size_t k = 0; k < dofs.size(); ++k ) {
-            answer [ k ] = dofs [ k ] ? dofs [ k ]->giveUnknown(u, tStep) : 0.;
+            if ( !dofs [ k ] ) {
+                answer [ k ] = 0.;
+            } else if ( master [ k ] && !icStep ) {
+                answer [ k ] = static_cast< MasterDof * >( dofs [ k ] )->giveUnknownNoIc(u, tStep, em, classic, dictionary);
+            } else {
+                answer [ k ] = dofs [ k ]->giveUnknown(u, tStep);
+            }
         }
 #ifdef DEBUG
         // Debug builds verify the cached DOF list against the general path (exact equality: the
@@ -157,14 +173,23 @@ Element :: updateDofListCache() const
     }
 
     c.dofs.clear();
+    c.master.clear();
     c.transformed = false;
+    c.nodesRequireTransformation = false;
+    for ( int i = 1; i <= this->giveNumberOfDofManagers(); i++ ) {
+        if ( this->giveDofManager(i)->requiresTransformation() ) {
+            c.nodesRequireTransformation = true;
+        }
+    }
     IntArray dofIDMask;
     FloatMatrix L2G;
     // the same order as computeLocationArray (DofManagers, then internal DofManagers)
     auto collect = [ & ] (DofManager *dman) {
         for ( int id : dofIDMask ) {
             auto pos = dman->findDofWithDofId( ( DofIDItem ) id );
-            c.dofs.push_back( pos == dman->end() ? nullptr : * pos );
+            Dof *dof = pos == dman->end() ? nullptr : * pos;
+            c.dofs.push_back(dof);
+            c.master.push_back( dof && typeid( * dof ) == typeid( MasterDof ) && dman->giveDomain() == this->giveDomain() );
         }
         if ( dman->computeL2GTransformation(L2G, dofIDMask) ) {
             c.transformed = true;
@@ -380,14 +405,24 @@ Element :: giveRotationMatrix(FloatMatrix &answer)
 
     is_GtoL = this->computeGtoLRotationMatrix(GtoL);
     // computeDofTransformationMatrix transforms only when a dof manager requires it: tested first
-    // here, so that the usual case (called for every element in every assembly) allocates nothing
-    for ( int i = 1; i <= this->giveNumberOfDofManagers(); i++ ) {
-        if ( this->giveDofManager(i)->requiresTransformation() ) {
-            IntArray nodes;
-            nodes.enumerate( this->giveNumberOfDofManagers() );
-            is_NtoG = this->computeDofTransformationMatrix(NtoG, nodes, true);
-            break;
+    // here (the test is kept with the DOF list, see DofListCache), so that the usual case (called for
+    // every element in every assembly) is cheap and allocates nothing
+    this->updateDofListCache();
+#ifdef DEBUG
+    {
+        bool required = false;
+        for ( int i = 1; i <= this->giveNumberOfDofManagers(); i++ ) {
+            required = required || this->giveDofManager(i)->requiresTransformation();
         }
+        if ( required != this->dofListCache.nodesRequireTransformation ) {
+            OOFEM_ERROR("Stale cached transformation flag of element %d", this->giveNumber());
+        }
+    }
+#endif
+    if ( this->dofListCache.nodesRequireTransformation ) {
+        IntArray nodes;
+        nodes.enumerate( this->giveNumberOfDofManagers() );
+        is_NtoG = this->computeDofTransformationMatrix(NtoG, nodes, true);
     }
 
 #ifdef DEBUG

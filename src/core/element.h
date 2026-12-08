@@ -243,6 +243,16 @@ private:
         std :: vector< Dof * >dofs;
         /// True if some DofManager has a local coordinate system, whose unknowns must be transformed.
         bool transformed = false;
+        /**
+         * True if some (regular) DofManager requires a transformation (DofManager::requiresTransformation: a local
+         * coordinate system or slave DOFs), see giveRotationMatrix; both change only with the DOFs.
+         */
+        bool nodesRequireTransformation = false;
+        /**
+         * Per DOF of dofs: whether it is a MasterDof of the domain of the receiver, whose value computeVectorOf takes
+         * through MasterDof::giveUnknownNoIc (with the queries of the engineering model done once per element).
+         */
+        std :: vector< char >master;
         /// Numbering epoch at which dofs was collected, -1 if not collected.
         long epoch = -1;
     };
