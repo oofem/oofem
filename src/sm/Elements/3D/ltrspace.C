@@ -108,7 +108,8 @@ LTRSpace :: giveInternalForcesVector(FloatArray &answer, TimeStep *tStep, int us
         return;
     }
 
-    FloatArray u;
+    // reused by the thread: computeVectorOf resizes it to the same size, without an allocation
+    static thread_local FloatArray u;
     this->computeVectorOf(VM_Total, tStep, u);
     if ( initialDisplacements ) {
         u.subtract(* initialDisplacements);
