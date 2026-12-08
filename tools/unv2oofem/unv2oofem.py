@@ -20,10 +20,13 @@ def domainRecords(header):
     sys.exit(1)
 
 
-def convert(unvfile, ctrlfile, oofemfile, domainOnly=False):
+def convert(unvfile, ctrlfile, oofemfile, domainOnly=False, elemPropOverrides=None):
     """Converts mesh file (unv or abaqus inp) to oofem input file using ctrl file.
        If domainOnly is True, the header records (output file, description, analysis and
-       export module records) are omitted and the file starts with domain record (.din file)."""
+       export module records) are omitted and the file starts with domain record (.din file).
+       elemPropOverrides is an optional list of oofem_elementProperties replacing the entries
+       of the same name (case insensitive) in the parser's element table; it allows to use
+       node orderings specific to the mesh generator (e.g. gmsh UNV ordering of quadratic elements)."""
     t1 = time.time()
     of=open(oofemfile,'w')
     
@@ -52,7 +55,12 @@ def convert(unvfile, ctrlfile, oofemfile, domainOnly=False):
     print ()
 
     # read oofem ctrl file
-    CTRL=CTRLParser(ctrlfile, Parser.mapping())
+    mapping = Parser.mapping()
+    for prop in (elemPropOverrides or []):
+        for n in range(len(mapping)):
+            if mapping[n].name.lower() == prop.name.lower():
+                mapping[n] = prop
+    CTRL=CTRLParser(ctrlfile, mapping)
     print ('Parsing ctrl file %s' % ctrlfile)
     CTRL.parse(FEM)
     print ("done")
