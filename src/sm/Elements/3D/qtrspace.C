@@ -56,7 +56,9 @@ REGISTER_Element(QTRSpace);
 
 FEI3dTetQuad QTRSpace :: interpolation;
 
-QTRSpace :: QTRSpace(int n, Domain *aDomain) : Structural3DElement(n, aDomain), ZZNodalRecoveryModelInterface(this)
+QTRSpace :: QTRSpace(int n, Domain *aDomain) : Structural3DElement(n, aDomain), ZZNodalRecoveryModelInterface(this),
+    ZZErrorEstimatorInterface(this), // generic ZZ error evaluation using the element interpolation
+    SpatialLocalizerInterface(this) // generic point location, needed to map solution between meshes in adaptivity
 {
     numberOfDofMans = 10;
     numberOfGaussPoints = 4;
@@ -86,6 +88,10 @@ QTRSpace :: giveInterface(InterfaceType interface)
         return static_cast< SPRNodalRecoveryModelInterface * >(this);
     } else if ( interface == NodalAveragingRecoveryModelInterfaceType ) {
         return static_cast< NodalAveragingRecoveryModelInterface * >(this);
+    } else if ( interface == ZZErrorEstimatorInterfaceType ) {
+        return static_cast< ZZErrorEstimatorInterface * >(this);
+    } else if ( interface == SpatialLocalizerInterfaceType ) {
+        return static_cast< SpatialLocalizerInterface * >(this);
     }
 
     OOFEM_LOG_INFO("Interface on QTRSpace element not supported");
