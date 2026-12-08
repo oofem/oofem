@@ -39,6 +39,18 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from unv2oofem import convert
+from oofemctrlreader import oofem_elementProperties
+
+# Element node masks for UNV files written by gmsh, which differ from the default (Salome) ones.
+# gmsh writes the 10-node tetrahedron (UNV 118) in the standard UNV order
+# c1 m12 c2 m23 c3 m31 m14 m24 m34 c4, while OOFEM (QTRSpace) expects corners first, followed
+# by mid-side nodes on edges 1-2, 2-3, 3-1, 1-4, 2-4, 3-4. Edges and faces follow the OOFEM
+# numbering (FEI3dTetQuad::computeLocalEdgeMapping / computeLocalSurfaceMapping).
+GMSH_ELEM_PROPS = [
+    oofem_elementProperties('QTRSpace', [0, 2, 4, 9, 1, 3, 5, 6, 7, 8],
+                            [[0, 2, 1], [2, 4, 3], [4, 0, 5], [0, 9, 6], [2, 9, 7], [4, 9, 8]],
+                            [[0, 4, 2, 5, 3, 1], [0, 2, 9, 1, 7, 6], [2, 4, 9, 3, 8, 7], [0, 9, 4, 6, 8, 5]]),
+]
 
 
 def gmshOptions(args):
@@ -103,7 +115,7 @@ def main():
     if subprocess.call(cmd) != 0:
         sys.exit('gmsh2oofem: gmsh failed')
 
-    convert(unvfile, args.ctrlfile, args.oofemfile, domainOnly=args.din)
+    convert(unvfile, args.ctrlfile, args.oofemfile, domainOnly=args.din, elemPropOverrides=GMSH_ELEM_PROPS)
 
     if not args.keep:
         for f in (wrapper, unvfile):

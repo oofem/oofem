@@ -946,7 +946,9 @@ VTKHDF5ExportModule::giveSmoother()
 {
     Domain *d = emodel->giveDomain(1);
 
-    if ( !this->smoother ) {
+    // the domain can be replaced during the analysis (adaptive remeshing), in such a case the
+    // smoother still refers to the old (deleted) domain and has to be recreated
+    if ( !this->smoother || this->smoother->giveDomain() != d ) {
         this->smoother = classFactory.createNodalRecoveryModel(this->stype, d);
     }
 
@@ -959,7 +961,9 @@ VTKHDF5ExportModule::givePrimVarSmoother()
 {
     Domain *d = emodel->giveDomain(1);
 
-    if ( !this->primVarSmoother ) {
+    // the domain can be replaced during the analysis (adaptive remeshing), in such a case the
+    // smoother still refers to the old (deleted) domain and has to be recreated
+    if ( !this->primVarSmoother || this->primVarSmoother->giveDomain() != d ) {
         this->primVarSmoother = classFactory.createNodalRecoveryModel(NodalRecoveryModel::NRM_NodalAveraging, d);
     }
 

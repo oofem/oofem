@@ -95,6 +95,8 @@ public:
     virtual ~NodalRecoveryModel();
 
     void setDomain(Domain *ipDomain) { domain = ipDomain; }
+    /// Returns the domain of receiver.
+    Domain *giveDomain() const { return domain; }
 
     /**
      * Recovers the nodal values for all regions.
@@ -103,7 +105,8 @@ public:
      */
     virtual int recoverValues(Set elementSet, InternalStateType type, TimeStep *tStep) = 0;
     /**
-     * Clears the receiver's nodal table.
+     * Clears the receiver's nodal table and invalidates the recovered values,
+     * so that they are recomputed on the next recoverValues call.
      * @return nonzero if o.k.
      */
     virtual int clear();

@@ -40,6 +40,8 @@
 #include "zznodalrecoverymodel.h"
 #include "nodalaveragingrecoverymodel.h"
 #include "sprnodalrecoverymodel.h"
+#include "sm/ErrorEstimators/zzerrorestimator.h"
+#include "spatiallocalizer.h"
 
 #define _IFT_QTRSpace_Name "qtrspace"
 
@@ -57,7 +59,8 @@ class FEI3dTetQuad;
  * - calculating its Gauss points ;
  * - calculating its B,D,N matrices and dV.
  */
-class QTRSpace : public Structural3DElement, public SPRNodalRecoveryModelInterface, public ZZNodalRecoveryModelInterface, public NodalAveragingRecoveryModelInterface
+class QTRSpace : public Structural3DElement, public SPRNodalRecoveryModelInterface, public ZZNodalRecoveryModelInterface, public NodalAveragingRecoveryModelInterface,
+    public ZZErrorEstimatorInterface, public SpatialLocalizerInterface
 {
 protected:
     static FEI3dTetQuad interpolation;
