@@ -33,6 +33,7 @@
  */
 
 #include "mpm.h"
+#include <atomic>
 #include "interpolationcatalogue.h"
 #include "engngm.h"
 #include "crosssection.h"
@@ -183,8 +184,80 @@ struct GeometryMemo {
     }
 };
 thread_local GeometryMemo threadGeometryMemo;
+
+/**
+ * The unknown vectors gathered in the evaluation scopes of a thread (see MPElement::findGathered): entries [0, used)
+ * are those of the open scopes; the ones beyond keep their arrays, reused by the next ones.
+ */
+struct GatherMemo {
+    struct Entry {
+        const MPElement *element;
+        const Variable *field;
+        ValueModeType mode;
+        TimeStep *tstep;
+        FloatArray values;
+    };
+    std::vector< Entry > entries;
+    std::size_t used = 0;
+};
+thread_local GatherMemo threadGatherMemo;
+
+/// Counts the state pushes (see MPElement::beginStatePush).
+std::atomic< unsigned long > statePushCounter { 1 };
 thread_local unsigned long lastEvaluationEpoch = 0;
 } // end anonymous namespace
+
+
+bool
+MPElement::findGathered(FloatArray &answer, const Variable *field, ValueModeType mode, TimeStep *tstep) const
+{
+    const GatherMemo &memo = threadGatherMemo;
+    for ( std::size_t i = this->gatherMemoStart; i < memo.used; i++ ) {
+        const GatherMemo::Entry &e = memo.entries [ i ];
+        if ( e.element == this && e.field == field && e.mode == mode && e.tstep == tstep ) {
+            answer = e.values;
+            return true;
+        }
+    }
+    return false;
+}
+
+
+void
+MPElement::storeGathered(const FloatArray &values, const Variable *field, ValueModeType mode, TimeStep *tstep) const
+{
+    GatherMemo &memo = threadGatherMemo;
+    if ( memo.used == memo.entries.size() ) {
+        memo.entries.emplace_back();
+    }
+    GatherMemo::Entry &e = memo.entries [ memo.used++ ];
+    e.element = this;
+    e.field = field;
+    e.mode = mode;
+    e.tstep = tstep;
+    e.values = values; // into the array of an earlier entry: no allocation once the pool has grown
+}
+
+
+void
+MPElement::beginStatePush()
+{
+    statePushCounter.fetch_add(1, std::memory_order_relaxed);
+}
+
+
+std::size_t
+MPElement::gatherMemoMark()
+{
+    return threadGatherMemo.used;
+}
+
+
+void
+MPElement::gatherMemoRelease(std::size_t mark)
+{
+    threadGatherMemo.used = mark;
+}
 
 
 unsigned long
@@ -493,7 +566,7 @@ MPElement::applyStateOperatorAt(FloatArray &answer, StateOperator op, const Vari
     if ( u.giveSize() == nnodes * nd ) {
         if ( op == SO_Value ) {
             // N u: component k is sum_i N_i u_ik
-            FloatArray nvec;
+            static thread_local FloatArray nvec; // per thread: no allocation per integration point
             v->interpolation->evalN( nvec, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(this) );
             if ( nvec.giveSize() == nnodes ) {
                 answer.resize(nd);
@@ -626,8 +699,8 @@ MPElement::assembleStateVector(FloatArray &answer, const StateVariableLayout &la
 {
     answer.clear();
     int offset = 1;
-    // buffers reused by all entries of the layout (called for every integration point)
-    FloatArray u, contribution;
+    // buffers reused by all entries of the layout and, per thread, by all integration points
+    static thread_local FloatArray u, contribution;
 
     for ( const StateVariableSpec &spec : layout ) {
         const Variable *v = this->giveStateVariableSource(spec.field);
@@ -654,7 +727,17 @@ MPElement::updateTempState(TimeStep *tStep)
         return;
     }
 
-    FloatArray state;
+    static thread_local FloatArray state; // per thread: no allocation per element
+    // the layout of the last material and mode, kept per thread within one push (beginStatePush; the same for all
+    // the points, as a rule), so that the materials alive when it was asked are the ones asked
+    static thread_local Material *layoutMat = nullptr;
+    static thread_local MaterialMode layoutMode = _Unknown;
+    static thread_local unsigned long layoutPush = 0;
+    static thread_local StateVariableLayout layout;
+    if ( layoutPush != statePushCounter.load(std::memory_order_relaxed) ) {
+        layoutPush = statePushCounter.load(std::memory_order_relaxed);
+        layoutMat = nullptr;
+    }
     // assembleStateVector gathers the nodal unknowns of each field at every integration point; they are
     // the same for all of them, so they are gathered once for the whole sweep (see EvaluationScope)
     EvaluationScope evalScope(*this);
@@ -662,7 +745,11 @@ MPElement::updateTempState(TimeStep *tStep)
     for ( auto &iRule : this->integrationRulesArray ) {
         for ( GaussPoint *gp : *iRule ) {
             Material *mat = this->giveCrossSection()->giveMaterial(gp);
-            StateVariableLayout layout = mat->giveStateVariableIDs( gp->giveMaterialMode() );
+            if ( mat != layoutMat || gp->giveMaterialMode() != layoutMode ) {
+                layout = mat->giveStateVariableIDs( gp->giveMaterialMode() );
+                layoutMat = mat;
+                layoutMode = gp->giveMaterialMode();
+            }
             if ( layout.empty() ) {
                 // material does not participate in the push/pull protocol
                 continue;

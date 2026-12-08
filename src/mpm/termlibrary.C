@@ -383,7 +383,7 @@ void NTcN::evaluate_lin_add (FloatMatrix& answer, double factor, MPElement& e, G
 
 void NTcN::evaluate (FloatArray& answer, MPElement& cell, GaussPoint* gp, TimeStep* tstep) const  {
     // S p with S = c N N^T (see evaluate_lin) is evaluated as N c (N p): a dot product instead of forming S
-    FloatArray p;
+    static thread_local FloatArray p; // kept per thread: no allocation per integration point
     cell.getUnknownVector(p, this->field, unknownFieldVMT, tstep);
     this->field->interpolation->evalN(answer, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&cell));
     answer.times(cell.giveCrossSection()->giveMaterial(gp)->giveCharacteristicValue(ctype, gp, tstep) * answer.dotProduct(p));

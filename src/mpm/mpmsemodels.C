@@ -311,6 +311,7 @@ mpmUpdateMaterialTempState(EngngModel *problem, TimeStep *tStep)
         }
     }
     ( void ) concurrent;
+    MPElement :: beginStatePush();
     ThreadPrivateVector :: setDefaultLoopSchedule();
 #ifdef _OPENMP
  #pragma omp parallel for schedule(runtime) if ( concurrent )

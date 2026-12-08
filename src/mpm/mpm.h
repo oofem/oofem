@@ -371,7 +371,7 @@ class OOFEM_EXPORT MPElement : public Element {
         // need for integration domain and rule.
         // who should determine integration domain? Element or term? Term is just integrand, not integral
         // so integral type (surface, volume, etc) defined by element ---
-        FloatArray dw;
+        static thread_local FloatArray dw; // kept per thread: no allocation per element
         for ( GaussPoint *igp : * iRule ) {
             term.evaluate(dw, *this, igp, tstep);
             dw.times(this->computeVolumeAround(igp));
@@ -436,7 +436,7 @@ class OOFEM_EXPORT MPElement : public Element {
   virtual void getDofManLocalCodeNumbers(IntArray& answer, const FieldType q, int n) const = 0;
   virtual void getInternalDofManLocalCodeNumbers(IntArray& answer, const FieldType q, int n) const = 0;
   virtual void getLocalCodeNumbers (IntArray& answer, const FieldType q ) const {
-    IntArray dl;
+    static thread_local IntArray dl; // per thread: no allocation per element
     answer.resize(0);
     
     for (int i=1; i<= this->giveNumberOfDofManagers(); i++) {
@@ -537,14 +537,10 @@ class OOFEM_EXPORT MPElement : public Element {
         // Inside an EvaluationScope each (field, mode, time step) is gathered only once; terms evaluated at
         // every integration point then reuse it.
         if ( this->evaluationDepth > 0 ) {
-            for ( const auto &entry : this->unknownGatherMemo ) {
-                if ( entry.field == field && entry.mode == mode && entry.tstep == tstep ) {
-                    answer = entry.values;
-                    return;
-                }
+            if ( !this->findGathered(answer, field, mode, tstep) ) {
+                this->gatherUnknownVector(answer, field, mode, tstep);
+                this->storeGathered(answer, field, mode, tstep);
             }
-            this->gatherUnknownVector(answer, field, mode, tstep);
-            this->unknownGatherMemo.push_back({ field, mode, tstep, answer });
             return;
         }
         this->gatherUnknownVector(answer, field, mode, tstep);
@@ -565,6 +561,7 @@ class OOFEM_EXPORT MPElement : public Element {
             if ( elem.evaluationDepth++ == 0 ) {
                 // a new evaluation of the element: the values kept per thread for an earlier one are stale
                 elem.evaluationEpoch = MPElement::newEvaluationEpoch();
+                elem.gatherMemoStart = MPElement::gatherMemoMark();
             }
         }
         ~EvaluationScope() {
@@ -579,14 +576,14 @@ class OOFEM_EXPORT MPElement : public Element {
 protected:
     /// Gathers the nodal unknowns of field from the dof managers of the receiver (see getUnknownVector).
     void gatherUnknownVector(FloatArray& answer, const Variable* field, ValueModeType mode, TimeStep* tstep) {
-        IntArray nodes, internalNodes;
+        static thread_local IntArray nodes, internalNodes; // per thread: no allocation per element
         field->interpolation->giveCellDofMans(nodes, internalNodes, this);
         const IntArray &dofs = field->getDofManDofIDs();
         // Called for every integration point and term, so the values are written directly into answer
         // (sized for all dofs) instead of collecting per-node temporaries. A dof manager may return fewer
         // values than dofs requested (missing dofs), hence the explicit count k.
         answer.resize( ( nodes.giveSize() + internalNodes.giveSize() ) * dofs.giveSize() );
-        FloatArray uloc;
+        static thread_local FloatArray uloc;
         int k = 0;
         auto append = [&](DofManager *dman) {
             dman->giveUnknownVector(uloc, dofs, mode, tstep);
@@ -603,14 +600,20 @@ protected:
         answer.resizeWithValues(k);
     }
 
-    /// Unknown vectors gathered inside the current EvaluationScope.
-    struct UnknownGatherEntry {
-        const Variable *field;
-        ValueModeType mode;
-        TimeStep *tstep;
-        FloatArray values;
-    };
-    std::vector< UnknownGatherEntry > unknownGatherMemo;
+    /**
+     * The unknown vectors gathered inside the current EvaluationScope are kept per thread, in a pool reused by the
+     * evaluations of all elements (no allocation per element): the entries of the receiver are those from
+     * gatherMemoStart on (the scopes of the elements a thread evaluates are nested), dropped when its scope ends.
+     */
+    std::size_t gatherMemoStart = 0;
+    /// Looks up an unknown vector gathered in the current scope of the receiver; false if there is none.
+    bool findGathered(FloatArray &answer, const Variable *field, ValueModeType mode, TimeStep *tstep) const;
+    /// Keeps an unknown vector gathered in the current scope of the receiver.
+    void storeGathered(const FloatArray &values, const Variable *field, ValueModeType mode, TimeStep *tstep) const;
+    /// The current end of the pool of the thread (the start of the entries of a scope opened now).
+    static std::size_t gatherMemoMark();
+    /// Drops the entries of the pool of the thread from mark on.
+    static void gatherMemoRelease(std::size_t mark);
     /// Nesting depth of EvaluationScope; the memo is used only when positive.
     int evaluationDepth = 0;
     /// Identifies the current evaluation of the receiver (set when the outermost EvaluationScope opens), see evaldNdx.
@@ -625,9 +628,9 @@ protected:
      */
     static void computeDNdx(FloatMatrix &answer, const FEInterpolation *interpol, const Element &cell, const MPElement *mpcell, const FloatArray &lcoords);
 
-    /// Frees the memos of the evaluation scope completely, so that no memory stays with the element between evaluations.
+    /// Drops the memos of the evaluation scope (no memory stays with the element between evaluations).
     void releaseEvaluationMemos() {
-        std::vector< UnknownGatherEntry >().swap(this->unknownGatherMemo);
+        MPElement::gatherMemoRelease(this->gatherMemoStart);
     }
 
 public:
@@ -724,6 +727,11 @@ public:
      * push/pull protocol and keep using their physics-specific entry points.
      */
     void updateTempState(TimeStep *tStep);
+    /**
+     * Marks the start of a push of the states of all elements (call it before their updateTempState): the values
+     * updateTempState keeps per thread from the previous push (the layout of the material) are not reused.
+     */
+    static void beginStatePush();
 
 protected:
     /// Which primary field supplies each state quantity on the receiver; see registerStateVariable.

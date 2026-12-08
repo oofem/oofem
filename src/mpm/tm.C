@@ -132,7 +132,8 @@ class TMElement : public MPElement {
             answer.times(-1.0);
             this->integrateTerm_c (answer, NTcN(getT(), getT(), Capacity), ir, tStep) ;
             // add internal (material generated) heat source r(T) to the residual
-            FloatArray temp;
+            static thread_local FloatArray temp; // kept per thread: no allocation per element
+            temp.clear(); // integrateTerm_c adds to it
             this->integrateTerm_c(temp, InternalTMFluxSourceTerm(getT(),getU(),getT()), ir, tStep);
             answer.subtract(temp);
         } else if (type == ExternalForcesVector) {
@@ -691,22 +692,25 @@ class TMSimpleMaterial : public Material {
         status->letTempStateVectorBe(stateVector);
 
         // All the constitutive work happens here, once; the queries below are reads.
+        // The temporaries are kept per thread (called for every integration point, without allocations).
         // Mechanical part: subtract the free thermal dilatation from the total strain.
-        FloatArray eps = TMMaterialStatus::giveStrainPartOf(stateVector);
+        static thread_local FloatArray eps, sig, grad, q;
+        static thread_local FloatMatrix d, k;
+        eps.resize(TMMaterialStatus::strainSize);
+        for ( int i = 1; i <= TMMaterialStatus::strainSize; i++ ) {
+            eps.at(i) = stateVector.at(i);
+        }
         double t = stateVector.at(10);
         eps.at(1) -= t * alpha;
         eps.at(2) -= t * alpha;
         eps.at(3) -= t * alpha;
 
-        FloatMatrix d;
-        FloatArray sig;
         this->giveCharacteristicMatrix(d, TangentStiffness, gp, tStep);
         sig.beProductOf(d, eps);
         status->letTempStressVectorBe(sig);
 
         // Thermal part: Fourier flux from the (negated) temperature gradient.
-        FloatMatrix k;
-        FloatArray grad(3), q;
+        grad.resize(3);
         grad.at(1) = -stateVector.at(7);
         grad.at(2) = -stateVector.at(8);
         grad.at(3) = -stateVector.at(9);

@@ -192,8 +192,9 @@ void TMLhsAssembler :: matrixFromElement(FloatMatrix &answer, Element &el, TimeS
 
 void TMResidualAssembler :: vectorFromElement(FloatArray &vec, Element &element, TimeStep *tStep, ValueModeType mode) const
 {
-    FloatArray contrib;
-    IntArray locu, loct;
+    // kept per thread: no allocation per element
+    static thread_local FloatArray contrib;
+    static thread_local IntArray locu, loct;
     MPElement *e = dynamic_cast<MPElement*>(&element);
     // all terms of the element are evaluated below; they share the gathered unknowns, dN/dx and dV
     MPElement::EvaluationScope evalScope(*e);
