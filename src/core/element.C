@@ -375,13 +375,20 @@ Element :: computeNumberOfPrimaryMasterDofs()
 bool
 Element :: giveRotationMatrix(FloatMatrix &answer)
 {
-    bool is_GtoL, is_NtoG;
+    bool is_GtoL, is_NtoG = false;
     FloatMatrix GtoL, NtoG;
-    IntArray nodes;
-    nodes.enumerate( this->giveNumberOfDofManagers() );
 
     is_GtoL = this->computeGtoLRotationMatrix(GtoL);
-    is_NtoG = this->computeDofTransformationMatrix(NtoG, nodes, true);
+    // computeDofTransformationMatrix transforms only when a dof manager requires it: tested first
+    // here, so that the usual case (called for every element in every assembly) allocates nothing
+    for ( int i = 1; i <= this->giveNumberOfDofManagers(); i++ ) {
+        if ( this->giveDofManager(i)->requiresTransformation() ) {
+            IntArray nodes;
+            nodes.enumerate( this->giveNumberOfDofManagers() );
+            is_NtoG = this->computeDofTransformationMatrix(NtoG, nodes, true);
+            break;
+        }
+    }
 
 #ifdef DEBUG
     if ( is_GtoL ) {
