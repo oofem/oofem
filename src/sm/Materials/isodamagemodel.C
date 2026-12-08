@@ -143,7 +143,7 @@ IsotropicDamageMaterial :: giveRealStressVector_3d(const FloatArrayF< 6 > &total
 {
     // The steps of giveRealStressVector for _3dMat, with fixed size arrays where the interfaces
     // allow it. The damage functions (computeEquivalentStrain, initDamaged, computeDamageParam)
-    // take a FloatArray, so one dynamic copy of the strain remains.
+    // take a FloatArray: the strain is copied into one reused by the thread (no allocation).
     if ( gp->giveMaterialMode() != _3dMat ) {
         // called for another material mode (e.g. by a generic reduction): the dynamic path, as before
         FloatArray answer;
@@ -157,7 +157,8 @@ IsotropicDamageMaterial :: giveRealStressVector_3d(const FloatArrayF< 6 > &total
     this->initTempStatus(gp);
 
     // subtract stress-independent part (see giveStressDependentPartOfStrainVector)
-    FloatArray strain(totalStrain);
+    static thread_local FloatArray strain;
+    strain = totalStrain;
     auto epsilonTemperature = this->computeStressIndependentStrainVector(gp, tStep, VM_Total);
     if ( epsilonTemperature.giveSize() ) {
         strain.subtract(epsilonTemperature);

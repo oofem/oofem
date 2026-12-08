@@ -1411,8 +1411,9 @@ StructuralMaterial::computePrincipalValDir(FloatArray &answer, FloatMatrix &dir,
 // array answer -> principal strains or stresses
 //
 {
-    FloatMatrix ss;
-    FloatArray sp;
+    // reused by the thread (called per integration point, e.g. by IsotropicDamageMaterial1::initDamaged):
+    // all the entries used are set below
+    static thread_local FloatMatrix ss;
     double swap;
     int nval, size = s.giveSize();
     int nonzeroFlag = 0;

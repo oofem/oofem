@@ -1185,8 +1185,10 @@ IsotropicDamageMaterial1 :: initDamaged(double kappa, FloatArray &strainVector, 
     int indx = 1;
     double le = 0.;
     double E = this->linearElasticMaterial->give('E', gp);
-    FloatArray principalStrains, crackPlaneNormal, fullStrain, crackVect;
-    FloatMatrix principalDir;
+    // reused by the thread: called at every integration point in every iteration until its damage
+    // is committed, these would otherwise be allocated each time
+    static thread_local FloatArray principalStrains, crackPlaneNormal, fullStrain, crackVect;
+    static thread_local FloatMatrix principalDir;
 
     const double e0 = this->give(e0_ID, gp);
     const double ef = this->give(ef_ID, gp);
