@@ -76,6 +76,12 @@ public:
      * inactive elements and derived classes (which may change the B matrix, e.g. LSpaceBB).
      */
     void giveInternalForcesVector(FloatArray &answer, TimeStep *tStep, int useUpdatedGpRecord = 0) override;
+    /**
+     * Stiffness matrix evaluated by the fixed size kernel giveStiffnessMatrix3d (no temporaries, one
+     * Jacobian evaluation per integration point, bitwise identical results), under the conditions of
+     * giveInternalForcesVector; otherwise NLStructuralElement::computeStiffnessMatrix.
+     */
+    void computeStiffnessMatrix(FloatMatrix &answer, MatResponseMode rMode, TimeStep *tStep) override;
 
     void computeLumpedMassMatrix(FloatMatrix &answer, TimeStep *tStep) override;
     int giveNumberOfIPForMassMtrxIntegration() override { return 4; }

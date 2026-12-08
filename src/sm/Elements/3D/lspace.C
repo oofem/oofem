@@ -114,6 +114,38 @@ LSpace :: giveInternalForcesVector(FloatArray &answer, TimeStep *tStep, int useU
         });
 }
 
+void
+LSpace :: computeStiffnessMatrix(FloatMatrix &answer, MatResponseMode rMode, TimeStep *tStep)
+{
+    // the conditions of giveInternalForcesVector, and the single integration rule of the generic path
+    if ( typeid( * this ) != typeid( LSpace ) || nlGeometry != 0 || matRotation || !this->isActivated(tStep) ||
+         integrationRulesArray.size() != 1 ) {
+        NLStructuralElement :: computeStiffnessMatrix(answer, rMode, tStep);
+        return;
+    }
+
+    FEIElementGeometryWrapper cellgeo(this);
+    FloatMatrixF< 3, 8 >dNdxCenter;
+    if ( this->reducedShearIntegration ) {
+        dNdxCenter = FEI3dHexaLin :: evaldNdx(FloatArrayF< 3 >{ 0., 0., 0. }, cellgeo).second;
+    }
+
+    giveStiffnessMatrix3d< 8 >(* this, answer, rMode, tStep,
+        [ & ] (GaussPoint *gp, FloatMatrixF< 3, 8 > &dNdx, FloatMatrixF< 3, 8 > &dNdxShear) {
+            const FloatArray &lc = gp->giveNaturalCoordinates();
+            auto jd = FEI3dHexaLin :: evaldNdx(FloatArrayF< 3 >{ lc [ 0 ], lc [ 1 ], lc [ 2 ] }, cellgeo);
+            dNdx = jd.second;
+            dNdxShear = this->reducedShearIntegration ? dNdxCenter : jd.second;
+            return jd.first;
+        },
+        [ & ] (GaussPoint *gp, const FloatMatrixF< 6, 24 > &B, double dV) {
+            FloatMatrix Bgeneric;
+            this->computeBmatrixAt(gp, Bgeneric, 1, ALL_STRAINS);
+            checkBmatrix3d< 8 >(* this, Bgeneric, this->computeVolumeAround(gp), B, dV);
+        });
+}
+
+
 Interface *
 LSpace :: giveInterface(InterfaceType interface)
 {

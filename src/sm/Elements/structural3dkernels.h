@@ -161,5 +161,83 @@ void giveInternalForcesVector3d(Structural3DElement &e, FloatArray &answer, cons
     }
     answer = f;
 }
+
+
+/**
+ * Stiffness matrix K = sum_gp B^T.D.B dV of a small strain 3D solid element with NN nodes,
+ * evaluated with fixed size arrays (see the file description and giveInternalForcesVector3d for the
+ * conditions of use; the element has one integration rule). The products are those of
+ * NLStructuralElement::computeStiffnessMatrix (FloatMatrix::beProductOf for D.B, then
+ * plusProductSymmUpper and symmetrized, or plusProductUnsym if the material stiffness is not
+ * symmetric), in the same order, so the results are bitwise identical to the generic path (in
+ * builds without LAPACK, which evaluates the generic products by BLAS).
+ *
+ * @param e Element.
+ * @param answer Stiffness matrix.
+ * @param rMode Material response mode.
+ * @param tStep Time step.
+ * @param dNdxAt Callable (GaussPoint *gp, FloatMatrixF<3,NN> &dNdx, FloatMatrixF<3,NN> &dNdxShear)
+ * returning det J and filling the shape function derivatives at gp.
+ * @param checkAt Callable (GaussPoint *gp, const FloatMatrixF<6,3NN> &B, double dV), called only in
+ * Debug builds (see giveInternalForcesVector3d).
+ */
+template< std::size_t NN, class DNdxAt, class CheckAt >
+void giveStiffnessMatrix3d(Structural3DElement &e, FloatMatrix &answer, MatResponseMode rMode, TimeStep *tStep,
+                           DNdxAt dNdxAt, CheckAt checkAt)
+{
+    constexpr std::size_t N = 3 * NN;
+    StructuralCrossSection *cs = e.giveStructuralCrossSection();
+    const bool symmetric = cs->isCharacteristicMtrxSymmetric(rMode);
+    FloatMatrixF< N, N >K; // zero initialized
+
+    for ( auto &gp : * e.giveDefaultIntegrationRulePtr() ) {
+        FloatMatrixF< 3, NN >dNdx, dNdxShear;
+        double detJ = dNdxAt(gp, dNdx, dNdxShear);
+        auto B = giveBmatrix3d(dNdx, dNdxShear);
+        // the same as Structural3DElement::computeVolumeAround
+        double dV = std::fabs(detJ) * gp->giveWeight();
+
+#ifdef DEBUG
+        checkAt(gp, B, dV);
+#else
+        ( void ) checkAt;
+#endif
+
+        // the same as Structural3DElement::computeConstitutiveMatrixAt without material orientation
+        FloatMatrixF< 6, 6 >D = cs->giveStiffnessMatrix_3d(rMode, gp, tStep);
+
+        // DB = D.B, summed as FloatMatrix::beProductOf
+        FloatMatrixF< 6, N >DB;
+        for ( std::size_t i = 0; i < 6; ++i ) {
+            for ( std::size_t j = 0; j < N; ++j ) {
+                double coeff = 0.;
+                for ( std::size_t k = 0; k < 6; ++k ) {
+                    coeff += D(i, k) * B(k, j);
+                }
+                DB(i, j) = coeff;
+            }
+        }
+        // K += B^T.DB dV, summed as FloatMatrix::plusProductSymmUpper (upper triangle) or plusProductUnsym
+        for ( std::size_t i = 0; i < N; ++i ) {
+            for ( std::size_t j = symmetric ? i : 0; j < N; ++j ) {
+                double summ = 0.;
+                for ( std::size_t k = 0; k < 6; ++k ) {
+                    summ += B(k, i) * DB(k, j);
+                }
+                K(i, j) += summ * dV;
+            }
+        }
+    }
+
+    if ( symmetric ) {
+        // FloatMatrix::symmetrized
+        for ( std::size_t i = 1; i < N; ++i ) {
+            for ( std::size_t j = 0; j < i; ++j ) {
+                K(i, j) = K(j, i);
+            }
+        }
+    }
+    answer = K;
+}
 } // end namespace oofem
 #endif // structural3dkernels_h
