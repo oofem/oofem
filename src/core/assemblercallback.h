@@ -99,7 +99,10 @@ public:
     virtual void matrixFromEdgeLoad(FloatMatrix &mat, Element &element, BoundaryLoad *load, int edge, TimeStep *tStep) const;
     virtual void assembleFromActiveBC(SparseMtrx &k, ActiveBoundaryCondition &bc, TimeStep* tStep, const UnknownNumberingScheme &s_r, const UnknownNumberingScheme &s_c, void* lock=nullptr) const;
 
+    /// A class overriding it has to override cachedLocationFromElement too (to return nullptr).
     virtual void locationFromElement(IntArray &loc, Element &element, const UnknownNumberingScheme &s, IntArray *dofIds = nullptr) const;
+    /// The location array of locationFromElement as kept by the element, see VectorAssembler::cachedLocationFromElement.
+    virtual const IntArray *cachedLocationFromElement(Element &element, const UnknownNumberingScheme &s, const IntArray **dofIds = nullptr) const;
     virtual void locationFromElementNodes(IntArray &loc, Element &element, const IntArray &bNodes, const UnknownNumberingScheme &s, IntArray *dofIds = nullptr) const;
 };
 

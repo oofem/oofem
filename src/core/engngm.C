@@ -1016,26 +1016,32 @@ void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAss
     this->timer.resumeTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
     int nelem = domain->giveNumberOfElements();
 
-    // computes the contribution (mat, loc) of an element; false if it has none
-    auto elementContribution = [&] (int ielem, IntArray &loc, FloatMatrix &mat, FloatMatrix &R) {
+    // computes the contribution mat of an element and returns its location array: the one kept by the
+    // element when there is (MatrixAssembler::cachedLocationFromElement), loc otherwise; nullptr if the
+    // element has no contribution
+    auto elementContribution = [&] (int ielem, IntArray &loc, FloatMatrix &mat, FloatMatrix &R) -> const IntArray * {
         auto element = domain->giveElement(ielem);
         // skip remote elements (these are used as mirrors of remote elements on other domains
         // when nonlocal constitutive models are used. They introduction is necessary to
         // allow local averaging on domains without fine grain communication between domains).
         if ( element->giveParallelMode() == Element_remote || !element->isActivated(tStep) || !this->isElementActivated(element) ) {
-            return false;
+            return nullptr;
         }
 
         ma.matrixFromElement(mat, *element, tStep);
         if ( !mat.isNotEmpty() ) {
-            return false;
+            return nullptr;
         }
-        ma.locationFromElement(loc, *element, s);
+        const IntArray *cloc = ma.cachedLocationFromElement(*element, s);
+        if ( !cloc ) {
+            ma.locationFromElement(loc, *element, s);
+            cloc = & loc;
+        }
         ///@todo This rotation matrix is not flexible enough.. it can only work with full size matrices and doesn't allow for flexibility in the matrixassembler.
         if ( element->giveRotationMatrix(R) ) {
             mat.rotatedWith(R);
         }
-        return true;
+        return cloc;
     };
 
 #ifdef _OPENMP
@@ -1056,7 +1062,8 @@ void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAss
                 int n = elems.giveSize();
  #pragma omp for schedule(runtime)
                 for ( int k = 0; k < n; k++ ) {
-                    if ( elementContribution(elems [ k ], loc, mat, R) && answer.assemble(loc, mat) == 0 ) {
+                    const IntArray *cloc = elementContribution(elems [ k ], loc, mat, R);
+                    if ( cloc && answer.assemble(* cloc, mat) == 0 ) {
                         OOFEM_ERROR("sparse matrix assemble error");
                     }
                 }
@@ -1070,11 +1077,11 @@ void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAss
 #pragma omp parallel for shared(answer) private(mat, R, loc)
 #endif
         for ( int ielem = 1; ielem <= nelem; ielem++ ) {
-            if ( elementContribution(ielem, loc, mat, R) ) {
+            if ( const IntArray *cloc = elementContribution(ielem, loc, mat, R) ) {
 #ifdef _OPENMP
  #pragma omp critical
 #endif
-                if ( answer.assemble(loc, mat) == 0 ) {
+                if ( answer.assemble(* cloc, mat) == 0 ) {
                     OOFEM_ERROR("sparse matrix assemble error");
                 }
             }
