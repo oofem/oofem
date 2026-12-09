@@ -104,8 +104,10 @@ ConvergedReason MKLPardisoSolver :: solve(SparseMtrx &A, FloatArray &b, FloatArr
         }
     }
 
-    // Pardiso's CGS-implementation can't handle b = 0.
+    // Pardiso's CGS-implementation can't handle b = 0. The solution is then zero (x is resized above, which
+    // keeps its previous values: returning those made Newton iterations with a zero residual stall).
     if ( b.computeSquaredNorm() == 0 ) {
+        x.zero();
         return CR_CONVERGED;
     }
 
