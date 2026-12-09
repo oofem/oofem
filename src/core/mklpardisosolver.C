@@ -146,8 +146,14 @@ ConvergedReason MKLPardisoSolver :: solve(SparseMtrx &A, FloatArray &b, FloatArr
         iparm[1] = 3;         /* Fill-in reordering from METIS, the parallel (OpenMP) nested dissection */
         iparm[7] = 2;         /* Max numbers of iterative refinement steps. */ ///@todo I have no idea if this is suitable value. Examples use 2. / Mikael
         iparm[9] = 13;        /* Perturb the pivot elements with 1E-13 */
+        // Scaling and maximum weighted matching (computed in the analysis, from the values of the matrix given
+        // then). Without them the small pivots of saddle point systems (e.g. the pressure block of the coupled
+        // u-p problems, mpm/FCSimpleColumn) fall below the perturbation threshold and are replaced by it: the
+        // factorization then solves another system (16 of 32 pivots perturbed, a drained response instead of
+        // the consolidation). Intel recommends both for symmetric indefinite matrices with such pivots too.
+        iparm[10] = 1;        /* Scaling vectors */
+        iparm[12] = 1;        /* Maximum weighted matching */
         if ( mtype == 11 ) {
-            iparm[10] = 1;    /* Use nonsymmetric permutation and scaling MPS */
             // the CSC arrays of A are the CSR arrays of A^T: solve the transposed system
             iparm[11] = 2;
         } else {
