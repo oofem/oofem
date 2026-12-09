@@ -510,6 +510,9 @@ if (USE_ONEAPI)
 
     message(STATUS "Seeking OneAPI libraries...")
     set(MKL_INTERFACE_FULL "intel_lp64" CACHE STRING "MKL interface")
+    # the GNU OpenMP threading layer: MKL then shares the OpenMP runtime (and its threads) of OOFEM, compiled
+    # with -fopenmp, instead of running the Intel one (libiomp5) next to it
+    set(MKL_THREADING "gnu_thread" CACHE STRING "MKL threading layer")
     find_package(MKL CONFIG REQUIRED PATHS $ENV{MKLROOT})
     list (APPEND MODULE_LIST "oneMKL_PARDISO")
     endif ()
