@@ -33,7 +33,9 @@ SOLVERS = {
     #           symmetric  unsymmetric
     'skyline': ((0, 0), (0, 1)),   # ST_Direct + SMT_Skyline / SMT_SkylineU
     'iml':     ((1, 4), (1, 2)),   # ST_IML + SMT_SymCompCol / SMT_CompCol
-    'pardiso': ((6, 2), (6, 2)),   # ST_MKLPardiso + SMT_CompCol
+    'pardiso': ((6, 4), (6, 2)),   # ST_MKLPardiso + SMT_SymCompCol / SMT_CompCol
+    'mumps':   ((9, 4), (9, 2)),   # ST_MUMPS + SMT_SymCompCol / SMT_CompCol
+    'amgcl':   ((10, 4), (10, 2)), # ST_AMGCL + SMT_SymCompCol / SMT_CompCol
     'petsc':   ((3, 7), (3, 7)),   # ST_Petsc + SMT_PetscMtrx
 }
 
