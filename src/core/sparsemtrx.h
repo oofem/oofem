@@ -62,7 +62,7 @@ class UnknownNumberingScheme;
 class OOFEM_EXPORT SparseMtrx
 {
 public:
-    typedef long SparseMtrxVersionType;
+    typedef long long SparseMtrxVersionType;
 
 protected:
     /// Number of rows.
@@ -78,8 +78,16 @@ protected:
      * particular matrix; the preconditioner initialization can be demanding
      * and this versioning allows to reuse initialized preconditioner for same
      * matrix, if there is no change;
+     * Versions are unique across matrices (see newVersionBase), so that a solver keeping the address and
+     * the version of the matrix it factorized cannot mistake a new matrix, allocated at the same address,
+     * for it.
      */
     SparseMtrxVersionType version;
+    /**
+     * The first version of a new matrix: a process-wide count of the matrices in the upper 32 bits, so that the
+     * versions of different matrices differ (the changes of one matrix count in the lower bits).
+     */
+    static SparseMtrxVersionType newVersionBase();
 
     /// True between beginConcurrentAssembly and endConcurrentAssembly (see there).
     bool concurrentAssembly = false;
@@ -99,7 +107,7 @@ public:
      * Constructor, creates (n,m) sparse matrix. Due to sparsity character of matrix,
      * not all coefficient are physically stored (in general, zero members are omitted).
      */
-    SparseMtrx(int n=0, int m=0) : nRows(n), nColumns(m), version(0) { }
+    SparseMtrx(int n=0, int m=0) : nRows(n), nColumns(m), version( newVersionBase() ) { }
     /// Destructor
     virtual ~SparseMtrx() { }
 

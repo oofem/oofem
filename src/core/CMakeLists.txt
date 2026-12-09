@@ -111,6 +111,7 @@ set (core_dofs
 
 set (core_nm
     sparselinsystemnm.C
+    sparsemtrx.C
     sparsenonlinsystemnm.C
     nrsolver.C
     dynamicrelaxationsolver.C
