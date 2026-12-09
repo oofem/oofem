@@ -173,6 +173,12 @@ Solver identifiers
 Iterative solvers from the IML library
 --------------------------------------
 
+For systems of at least 20000 equations, the conjugate gradient method and
+the matrix-vector products of the compressed storage formats (``smtype`` 2,
+4, 5) run in parallel with the OpenMP threads (``OMP_NUM_THREADS``). The
+environment variable ``OOFEM_PARALLEL_LA_MIN`` sets another number of
+equations from which they do.
+
 :optparam:`stype{in}`
     Which iterative solver from the IML library to use: ``0`` (default) the
     conjugate gradient solver, ``1`` GMRES.
