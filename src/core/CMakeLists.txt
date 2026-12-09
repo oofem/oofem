@@ -137,6 +137,10 @@ if (USE_AMGCL)
   list (APPEND core_nm amgclsolver.C)
 endif ()
 
+if (USE_MUMPS)
+  list (APPEND core_nm mumpssolver.C)
+endif ()
+
 
 set (core_fields
     fieldmanager.C
