@@ -53,7 +53,9 @@ enum LinSystSolverType {
     ST_Feti   = 5,
     ST_MKLPardiso = 6,
     ST_SuperLU_MT = 7,
-    ST_PardisoProjectOrg = 8 // experimental
+    ST_PardisoProjectOrg = 8, // experimental
+    ST_MUMPS = 9,  ///< MUMPS, sequential (OpenMP) build
+    ST_AMGCL = 10  ///< Algebraic multigrid of the AMGCL library
 };
 } // end namespace oofem
 #endif // linsystsolvertype_h

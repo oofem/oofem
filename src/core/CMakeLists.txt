@@ -132,6 +132,10 @@ if (USE_PARDISO_ORG)
   list (APPEND core_nm pardisoprojectorgsolver.C)
 endif ()
 
+if (USE_AMGCL)
+  list (APPEND core_nm amgclsolver.C)
+endif ()
+
 
 set (core_fields
     fieldmanager.C
