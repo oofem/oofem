@@ -156,6 +156,7 @@ option (USE_PETSC "Enable PETSc support (specify PETSC_DIR and/or PETSC_ARCH if 
 option (USE_SLEPC "Enable SLEPc support" OFF)
 option (USE_LAPACK "Use LAPACK" OFF)
 option (USE_SUPERLU_MT "Use SUPERLU_MT" OFF)
+option (USE_AMGCL "Enable the AMGCL algebraic multigrid solver (header-only, git submodule extern/amgcl)" OFF)
 # Other external libraries
 option (USE_TRIANGLE "Compile with Triangle bindings" OFF)
 option (USE_VTK "Enable VTK (for exporting binary VTU-files)" OFF)
@@ -346,6 +347,21 @@ if (USE_LAPACK)
     list (APPEND EXT_LIBS ${LAPACK_LIBRARIES})
     list (APPEND MODULE_LIST "LAPACK")
     add_definitions (-D__LAPACK_MODULE)
+endif ()
+
+if (USE_AMGCL)
+    # header-only: only the headers are used (not its CMake project, whose tests need Boost), without Boost
+    if (NOT EXISTS ${PROJECT_SOURCE_DIR}/extern/amgcl/amgcl/amg.hpp)
+        find_package(Git REQUIRED)
+        execute_process(COMMAND ${GIT_EXECUTABLE} submodule update --init -- extern/amgcl
+                        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+    endif ()
+    if (NOT EXISTS ${PROJECT_SOURCE_DIR}/extern/amgcl/amgcl/amg.hpp)
+        message (FATAL_ERROR "AMGCL headers not found in extern/amgcl (git submodule update --init extern/amgcl)")
+    endif ()
+    include_directories (${PROJECT_SOURCE_DIR}/extern/amgcl)
+    add_definitions (-D__AMGCL_MODULE -DAMGCL_NO_BOOST)
+    list (APPEND MODULE_LIST "AMGCL")
 endif ()
 
 if (USE_XML)
