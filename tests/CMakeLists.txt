@@ -111,6 +111,16 @@ if (USE_SM)
         # without PETSc do not discover solvers and matrix types they lack.
         oofem_regression_ctest(sm/petsc "sm")
     endif()
+    # likewise the inputs of the optional linear solvers (benchmark cubes checked against skyline)
+    if (USE_ONEAPI OR USE_INTEL_MKL_PARDISO)
+        oofem_regression_ctest(sm/pardiso "sm")
+    endif()
+    if (USE_MUMPS)
+        oofem_regression_ctest(sm/mumps "sm")
+    endif()
+    if (USE_AMGCL)
+        oofem_regression_ctest(sm/amgcl "sm")
+    endif()
 
 
     if (NOT WIN32)
@@ -185,6 +195,13 @@ if (USE_MPM)
     # expected to succeed but to emit a diagnostic, which the suite's -Werror would otherwise
     # promote to a failure. Both are registered separately, below.
     oofem_regression_ctest(mpm "mpm" EXCLUDE mpms_err_dualto.in mpms_warn_dofquantity.in)
+    # the optional direct solvers on an unsymmetric (thermo-mechanical) matrix
+    if (USE_ONEAPI OR USE_INTEL_MKL_PARDISO)
+        oofem_regression_ctest(mpm/pardiso "mpm")
+    endif()
+    if (USE_MUMPS)
+        oofem_regression_ctest(mpm/mumps "mpm")
+    endif()
 
     # Run through a pipe: the solver reports the error by throwing, which reaches ctest as a
     # crashed subprocess and would be judged a failure before PASS_REGULAR_EXPRESSION is consulted.
