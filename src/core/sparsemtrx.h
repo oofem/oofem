@@ -89,6 +89,17 @@ protected:
      */
     static SparseMtrxVersionType newVersionBase();
 
+public:
+    /**
+     * Number of rows from which the matrix-vector products (and the iterative solvers using them) run in parallel
+     * (OpenMP): 20000 by default, the environment variable OOFEM_PARALLEL_LA_MIN overrides it (e.g. 1, to run small
+     * systems in parallel too, as the regression tests of the parallel paths do). Below it the serial code runs, with
+     * the same results as before.
+     */
+    static int giveParallelMinSize();
+
+protected:
+
     /// True between beginConcurrentAssembly and endConcurrentAssembly (see there).
     bool concurrentAssembly = false;
     /**

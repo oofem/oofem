@@ -34,9 +34,22 @@
 
 #include "sparsemtrx.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cstdlib>
 
 namespace oofem {
+int
+SparseMtrx :: giveParallelMinSize()
+{
+    static const int minSize = [] {
+        const char *s = std :: getenv("OOFEM_PARALLEL_LA_MIN");
+        return s ? std :: max(1, std :: atoi(s) ) : 20000;
+    } ();
+    return minSize;
+}
+
+
 SparseMtrx :: SparseMtrxVersionType
 SparseMtrx :: newVersionBase()
 {
