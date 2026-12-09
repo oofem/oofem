@@ -65,11 +65,13 @@ class EngngModel;
  * (modified Newton) reuse it.
  *
  * For structural problems the rigid body modes, computed from the node coordinates, can be given to the
- * aggregation as the near null space (amgcl_nullspace 1), which improves its convergence on elasticity.
+ * aggregation as the near null space (amgcl_nullspace 1). With the scalar (pointwise) aggregation they reduce the
+ * iterations but make the hierarchy so much more expensive that it does not pay on the benchmark cubes (N=16: 14.4 s
+ * instead of 4.3 s), so they are off by default.
  *
  * Input: lstol (relative residual tolerance, default 1e-6), lsiter (maximum of iterations, default 1000),
- * amgcl_solver (0 = by the symmetry of the matrix, 1 = CG, 2 = BiCGStab), amgcl_nullspace (0 = none,
- * 1 = rigid body modes when all equations are displacements or rotations, the default).
+ * amgcl_solver (0 = by the symmetry of the matrix, 1 = CG, 2 = BiCGStab), amgcl_nullspace (0 = none, the default,
+ * 1 = rigid body modes when all equations are displacements or rotations).
  */
 class OOFEM_EXPORT AMGCLSolver : public SparseLinearSystemNM
 {
@@ -85,8 +87,8 @@ protected:
     int maxIter = 1000;
     /// Krylov solver: 0 by the symmetry of the matrix, 1 CG, 2 BiCGStab.
     int solverType = 0;
-    /// Near null space: 0 none, 1 rigid body modes (structural problems).
-    int nullspaceType = 1;
+    /// Near null space: 0 none (the default), 1 rigid body modes (structural problems).
+    int nullspaceType = 0;
 
 public:
     AMGCLSolver(Domain *d, EngngModel *m);

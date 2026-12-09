@@ -163,9 +163,9 @@ Solver identifiers
    +------------------------+----+-----------------------------------------------------------+
    | ST_AMGCL               | 10 | Optional ``lstol`` (rn, default 1e-6), ``lsiter`` (in,    |
    |                        |    | 1000), ``amgcl_solver`` (in; 0 CG if symmetric, otherwise |
-   |                        |    | BiCGStab, 1 CG, 2 BiCGStab), ``amgcl_nullspace`` (in; 1   |
-   |                        |    | rigid body modes for structural problems, the default,    |
-   |                        |    | 0 none). Smoothed aggregation AMG, threaded (OpenMP).     |
+   |                        |    | BiCGStab, 1 CG, 2 BiCGStab), ``amgcl_nullspace`` (in; 0   |
+   |                        |    | none, the default, 1 rigid body modes for structural      |
+   |                        |    | problems). Smoothed aggregation AMG, threaded (OpenMP).   |
    |                        |    | Compile with ``USE_AMGCL`` (git submodule                 |
    |                        |    | ``extern/amgcl``). Not suited to coupled problems.        |
    +------------------------+----+-----------------------------------------------------------+
