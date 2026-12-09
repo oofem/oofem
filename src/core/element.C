@@ -1398,7 +1398,7 @@ Element :: giveLengthInDir(const FloatArray &normalToCrackPlane)
     // The sum runs in the order of dotProduct (std::inner_product), so the result is unchanged.
     auto project = [ & ] (const Coordinates &coords) {
         double dis = 0.;
-        for ( std :: size_t k = 0; k < coords.size(); k++ ) {
+        for ( int k = 0; k < coords.size(); k++ ) {
             dis += normalToCrackPlane [ k ] * coords [ k ];
         }
         return dis;
