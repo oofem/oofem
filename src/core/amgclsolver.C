@@ -288,6 +288,9 @@ AMGCLSolver::solve(SparseMtrx &A, FloatArray &b, FloatArray &x)
     if ( x.giveSize() != b.giveSize() ) {
         x.resize( b.giveSize() );
     }
+    if ( b.giveSize() == 0 ) { // no equation (e.g. everything prescribed)
+        return CR_CONVERGED;
+    }
 
     Impl &s = * this->impl;
     Timer timer;

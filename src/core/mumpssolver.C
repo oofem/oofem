@@ -229,6 +229,10 @@ MUMPSSolver::substitute(double *rhs, int nrhs)
 ConvergedReason
 MUMPSSolver::solve(SparseMtrx &A, FloatArray &b, FloatArray &x)
 {
+    if ( b.giveSize() == 0 ) { // no equation (e.g. everything prescribed); MUMPS rejects N = 0
+        x.clear();
+        return CR_CONVERGED;
+    }
     Timer timer;
     timer.startTimer();
     if ( !this->prepare(A) ) {
@@ -249,6 +253,10 @@ MUMPSSolver::solve(SparseMtrx &A, FloatMatrix &B, FloatMatrix &X)
 {
     if ( A.giveNumberOfRows() != B.giveNumberOfRows() ) {
         OOFEM_ERROR("A and B matrix mismatch");
+    }
+    if ( B.giveNumberOfRows() == 0 ) { // no equation, see solve(A, b, x)
+        X.resize( 0, B.giveNumberOfColumns() );
+        return CR_CONVERGED;
     }
     if ( !this->prepare(A) ) {
         return CR_FAILED;
