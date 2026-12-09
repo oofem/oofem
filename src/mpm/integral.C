@@ -132,6 +132,7 @@ GroupLayout *giveGroupLayout(const std::vector< Integral::GroupMember > &group, 
     return & groupLayouts.back();
 }
 
+#ifdef _OPENMP // used by the coloured assembly only
 /// Colours the elements of a layout by the code numbers (rows and columns) of all the members acting on them.
 void colorGroupLayout(GroupLayout &l, const std::vector< Integral::GroupMember > &group, const UnknownNumberingScheme &s)
 {
@@ -149,6 +150,7 @@ void colorGroupLayout(GroupLayout &l, const std::vector< Integral::GroupMember >
     l.colored = true;
     OOFEM_LOG_DEBUG("Integral: assembly colouring of %d elements, %d colours\n", (int)l.elements.size(), (int)l.colors.size());
 }
+#endif
 } // end anonymous namespace
 
 

@@ -232,6 +232,7 @@ IMLSolver :: solve(SparseMtrx &A, FloatArray &b, FloatArray &x)
     const int nt = omp_get_max_threads();
     const bool parallel = nt > 1 && b.giveSize() >= SparseMtrx :: giveParallelMinSize() && !omp_in_parallel();
 #else
+    const int nt = 1;
     const bool parallel = false;
 #endif
     if ( solverType == IML_ST_CG && parallel ) {
