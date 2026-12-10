@@ -215,6 +215,14 @@ IGAElement :: giveKnotSpanParallelMode(int knotSpanIndex) const
 #endif // __MPI_PARALLEL_MODE
 
 
+int IGAElement :: computeGlobalCoordinates(Coordinates &answer, const FloatArray &lcoords)
+{
+    // lcoords are patch parameters; without a given knot span the interpolation finds it
+    this->giveInterpolation()->local2global(answer, lcoords, FEIIGAElementGeometryWrapper(this));
+    return 1;
+}
+
+
 // integration elements are setup in the same way as for IGAElement for now HUHU
 
 void IGATSplineElement :: initializeFrom(const std::shared_ptr<InputRecord> &ir, int priority)
@@ -223,6 +231,8 @@ void IGATSplineElement :: initializeFrom(const std::shared_ptr<InputRecord> &ir,
     TSplineInterpolation *interpol = static_cast< TSplineInterpolation * >( this->giveInterpolation() );
     Element :: initializeFrom(ir, priority); // read nodes , material, cross section
 
+    // the interpolation reads the local knot vectors of all control points (= nodes), so it needs their number
+    interpol->setNumberOfControlPoints( this->dofManArray.giveSize() );
     interpol->initializeFrom(ir, pm, this->number, priority); // read geometry
 }
 
