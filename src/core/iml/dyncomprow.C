@@ -33,6 +33,10 @@
  */
 
 #include "dyncomprow.h"
+
+#ifdef _OPENMP
+ #include <omp.h>
+#endif
 #include "floatarray.h"
 #include "engngm.h"
 #include "domain.h"
@@ -97,6 +101,10 @@ void DynCompRow :: times(const FloatArray &x, FloatArray &answer) const
     answer.resize(nRows);
     answer.zero();
 
+    // the rows are independent: in parallel for large matrices, with the same result (every row is summed alike)
+#ifdef _OPENMP
+ #pragma omp parallel for schedule(static) if ( nRows >= SparseMtrx :: giveParallelMinSize() && !omp_in_parallel() )
+#endif
     for ( int j = 0; j < nRows; j++ ) {
         double r = 0.0;
         for ( int t = 1; t <= rows [ j ].giveSize(); t++ ) {
@@ -426,9 +434,13 @@ void DynCompRow :: checkSizeTowards(const IntArray &rloc, const IntArray &cloc)
 
 void DynCompRow :: growTo(int ns)
 {
-    if ( ns > nRows ) {
+    // The storage is compared by itself: nRows may already be ns while the storage is empty
+    // (buildInternalStructure clears it; the constructor sets the size without allocating).
+    if ( ns > (int)this->rows.size() ) {
         this->rows.resize(ns);
         this->colind.resize(ns);
+    }
+    if ( ns > nRows ) {
         nColumns = nRows = ns;
     }
 }

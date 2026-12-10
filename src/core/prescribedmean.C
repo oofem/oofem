@@ -49,8 +49,6 @@
 namespace oofem
 {
 
-double PrescribedMean :: domainSize;
-
 
 REGISTER_BoundaryCondition(PrescribedMean);
 
@@ -140,9 +138,55 @@ PrescribedMean :: assemble(SparseMtrx &answer, TimeStep *tStep, CharType type,
             answer.assemble(r_Sideloc, c_loc, temp);
             answer.assemble(r_loc, c_Sideloc, tempT);
 #ifdef _OPENMP
-            if (lock) omp_set_lock(static_cast<omp_lock_t*>(lock));
+            if (lock) omp_unset_lock(static_cast<omp_lock_t*>(lock));
 #endif
         }
+    }
+}
+
+void
+PrescribedMean :: giveElementLocationArray(IntArray &answer, int i, const UnknownNumberingScheme &s)
+{
+    Element *thisElement = this->giveDomain()->giveElement(elements.at(i));
+    IntArray dofids = {(DofIDItem) this->dofid};
+
+    if ( elementEdges ) {
+        FEInterpolation *interpolator = thisElement->giveInterpolation(DofIDItem(dofid));
+        auto boundaryNodes = interpolator->boundaryGiveNodes(sides.at(i), thisElement->giveGeometryType() );
+        thisElement->giveBoundaryLocationArray(answer, boundaryNodes, dofids, s);
+    } else {
+        IntArray loc, elemDofIDs;
+        thisElement->giveLocationArray(loc, s, &elemDofIDs);
+        answer.clear();
+        for ( int j = 1; j <= elemDofIDs.giveSize(); j++ ) {
+            if ( elemDofIDs.at(j) == dofids.at(1) ) {
+                answer.followedBy(loc.at(j));
+            }
+        }
+    }
+}
+
+void
+PrescribedMean :: giveLocationArrays(std :: vector< IntArray > &rows, std :: vector< IntArray > &cols, CharType type,
+                                     const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s)
+{
+    // The coupling of the multiplier with the dofid DOFs of every element (or side) of the set,
+    // as written by assemble; the sparse matrices reserve these entries when they are built.
+    computeDomainSize();
+
+    IntArray r_loc, c_loc, r_elemLoc, c_elemLoc;
+    lambdaDman->giveLocationArray(lambdaIDs, r_loc, r_s);
+    lambdaDman->giveLocationArray(lambdaIDs, c_loc, c_s);
+
+    rows.clear();
+    cols.clear();
+    for ( int i = 1; i <= elements.giveSize(); i++ ) {
+        giveElementLocationArray(r_elemLoc, i, r_s);
+        giveElementLocationArray(c_elemLoc, i, c_s);
+        rows.push_back(r_elemLoc);
+        cols.push_back(c_loc);
+        rows.push_back(r_loc);
+        cols.push_back(c_elemLoc);
     }
 }
 
@@ -249,24 +293,20 @@ PrescribedMean :: giveExternalForcesVector(FloatArray &answer, TimeStep *tStep,
 {
     computeDomainSize();
 
-    FloatArray temp;
+    // The right-hand side of the constraint: the prescribed mean scaled by the time function.
+    // (Only this entry is scaled: answer also holds the contributions of other loads.)
+    FloatArray temp(1);
+    temp.at(1) = c * this->giveTimeFunction()->evaluate(tStep, mode);
+
     IntArray lambdaLoc;
-
-    temp.resize(1);
-    temp.at(1) = c;
-
     lambdaDman->giveLocationArray(lambdaIDs, lambdaLoc, s);
 #ifdef _OPENMP
     if (lock) omp_set_lock(static_cast<omp_lock_t*>(lock));
 #endif
     answer.assemble(temp, lambdaLoc);
 #ifdef _OPENMP
-    if (lock) omp_set_lock(static_cast<omp_lock_t*>(lock));
+    if (lock) omp_unset_lock(static_cast<omp_lock_t*>(lock));
 #endif
-    // Finally, compute value of loadtimefunction
-    double factor;
-    factor = this->giveTimeFunction()->evaluate(tStep, mode);
-    answer.times(factor);
 }
 
 void
@@ -313,7 +353,6 @@ PrescribedMean :: computeDomainSize()
             domainSize = domainSize + detJ*gp->giveWeight();
         }
     }
-    printf("%f\n", domainSize);
 }
 
 }

@@ -61,6 +61,19 @@ public:
      */
     virtual bool isDefault() const { return false; }
     /**
+     * Returns the slot of the element location array cache used for this scheme (see
+     * Element::giveLocationArray), or -1 if location arrays of this scheme must not be cached.
+     *
+     * isDefault() cannot be used to decide this: several custom schemes (staggered solver,
+     * quasicontinuum, micromaterial, CBS) return true from it while numbering the equations
+     * differently. A scheme may return a slot only if its equation numbers depend on nothing but
+     * the equation numbers stored in the DOFs, because the cache is invalidated only when those
+     * change (see Dof::giveNumberingEpoch()). Only the two default schemes of the engineering
+     * model do so, using slots 0 and 1; a scheme deriving from them and changing
+     * giveDofEquationNumber() must override this method to return -1.
+     */
+    virtual int giveLocationCacheSlot() const { return -1; }
+    /**
      * Returns the equation number for corresponding DOF. The numbering should return nonzero value if
      * the equation is assigned to the given DOF, zero otherwise.
      */
@@ -83,6 +96,7 @@ public:
     EModelDefaultEquationNumbering(void) : UnknownNumberingScheme() { }
 
     bool isDefault() const override { return true; }
+    int giveLocationCacheSlot() const override { return 0; }
     int giveDofEquationNumber(Dof *dof) const override {
         return dof->__giveEquationNumber();
     }
@@ -99,6 +113,7 @@ class OOFEM_EXPORT EModelDefaultPrescribedEquationNumbering : public UnknownNumb
 public:
     EModelDefaultPrescribedEquationNumbering(void) : UnknownNumberingScheme() { }
 
+    int giveLocationCacheSlot() const override { return 1; }
     int giveDofEquationNumber(Dof *dof) const override {
         return dof->__givePrescribedEquationNumber();
     }

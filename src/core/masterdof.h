@@ -44,6 +44,7 @@
 
 namespace oofem {
 class Domain;
+class EngngModel;
 class DofManager;
 class TimeStep;
 class BoundaryCondition;
@@ -127,6 +128,14 @@ public:
     int askNewEquationNumber(TimeStep *tStep) override;
 
     double giveUnknown(ValueModeType mode, TimeStep *tStep) override;
+    /**
+     * giveUnknown(mode, tStep) at a time step other than the one when the initial conditions apply
+     * (EngngModel::giveNumberOfTimeStepWhenIcApply), with the queries of the engineering model done by the caller
+     * once for many DOFs (see Element::computeVectorOf): em is the engineering model of the receiver, classic is
+     * !em->newDofHandling() && mode != VM_Residual and dictionary is em->requiresUnknownsDictionaryUpdate() (or
+     * false if not classic). giveUnknown is implemented by it, so the values are the same.
+     */
+    double giveUnknownNoIc(ValueModeType mode, TimeStep *tStep, EngngModel *em, bool classic, bool dictionary);
     double giveUnknown(PrimaryField &field, ValueModeType, TimeStep *tStep) override;
 
     bool hasBc(TimeStep *tStep) override;
@@ -150,7 +159,7 @@ public:
 
     void setBcId(int bcId) override { this->bc = bcId; }
     void setIcId(int icId) override { this->ic = icId; }
-    void setEquationNumber(int newEquationNumber) override { this->equationNumber = newEquationNumber; }
+    void setEquationNumber(int newEquationNumber) override { this->equationNumber = newEquationNumber; bumpNumberingEpoch(); }
     Dictionary *giveUnknowns() override { return &this->unknowns; }
     int giveEqn() override { return equationNumber; }
 

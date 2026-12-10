@@ -112,6 +112,13 @@ namespace oofem {
         void assembleElement_lhs (SparseMtrx& dest, MPElement *e, const UnknownNumberingScheme &s, TimeStep* tStep, double factor2 = 1.0) const {
             IntArray locr, locc;
             FloatMatrix contrib;
+            if ( this->computeElement_lhs(contrib, locr, locc, e, s, tStep, factor2) ) {
+                dest.assemble (locr, locc, contrib);
+            }
+        }
+        /// The contribution of the term on one element (see assembleElement_lhs) and its code numbers; false if it is empty.
+        bool computeElement_lhs (FloatMatrix &contrib, IntArray &locr, IntArray &locc, MPElement *e, const UnknownNumberingScheme &s, TimeStep* tStep, double factor2 = 1.0) const {
+            contrib.clear(); // integrateTerm_dw adds to it
             this->getElementTermCodeNumbers(locr, locc, e, *this->term, s);
             // determine integration rule (this has to be set up on element, as we need to track history there)
             // the IR is created by term.initialize, we just need mechanism to get this IR
@@ -122,9 +129,9 @@ namespace oofem {
             e->integrateTerm_dw(contrib, *this->term, ir, tStep); // @todo IR 
             if (contrib.isNotEmpty()) {
                 contrib.times(this->factor * factor2);
-                // assemble
-                dest.assemble (locr, locc, contrib);
+                return true;
             }
+            return false;
         }
         /// Assembles the contribution of the term on one element of the integration domain to dest (see assemble_rhs).
         void assembleElement_rhs (FloatArray& dest, MPElement *e, const UnknownNumberingScheme &s, TimeStep* tstep, FloatArray* eNorms=NULL, double factor2 = 1.0) const {
@@ -159,28 +166,22 @@ namespace oofem {
          * integrals acting on it within one MPElement::EvaluationScope, so that their terms share the gathered
          * unknowns, dN/dx and the volume measure, instead of every integral sweeping over all elements. The same as
          * assemble_lhs of each member (with its factor2), up to the order in which contributions are summed.
+         *
+         * With OpenMP the elements are evaluated in parallel. When the matrix supports concurrent assembly and enough
+         * threads are available (EngngModel::useColoredAssembly), they are assembled by colours without a lock: two
+         * elements whose code numbers (rows and columns of all the terms of the group acting on them) share an
+         * equation have different colours (ConnectivityTable::colorByEquations). Otherwise the contributions are
+         * scattered under a lock. The colouring is cached per group of integrals, numbering scheme and equation
+         * numbering (Dof::giveNumberingEpoch). Serial when a material of the domain cannot be evaluated concurrently
+         * with a gain (Material::supportsConcurrentEvaluation: the python materials, which hold the interpreter lock).
          */
-        static void assembleGroup_lhs (SparseMtrx& dest, const std::vector<GroupMember> &group, const UnknownNumberingScheme &s, TimeStep* tStep) {
-            for ( const auto &[elem, members] : groupByElement(group) ) {
-                if ( MPElement *e = dynamic_cast<MPElement*>(elem) ) {
-                    MPElement::EvaluationScope evalScope(*e);
-                    for ( int m : members ) {
-                        group[m].integral->assembleElement_lhs(dest, e, s, tStep, group[m].factor2);
-                    }
-                }
-            }
-        }
-        /// The rhs counterpart of assembleGroup_lhs (see assemble_rhs).
-        static void assembleGroup_rhs (FloatArray& dest, const std::vector<GroupMember> &group, const UnknownNumberingScheme &s, TimeStep* tstep) {
-            for ( const auto &[elem, members] : groupByElement(group) ) {
-                if ( MPElement *e = dynamic_cast<MPElement*>(elem) ) {
-                    MPElement::EvaluationScope evalScope(*e);
-                    for ( int m : members ) {
-                        group[m].integral->assembleElement_rhs(dest, e, s, tstep, group[m].eNorms, group[m].factor2);
-                    }
-                }
-            }
-        }
+        static void assembleGroup_lhs (SparseMtrx& dest, const std::vector<GroupMember> &group, const UnknownNumberingScheme &s, TimeStep* tStep);
+        /**
+         * The rhs counterpart of assembleGroup_lhs (see assemble_rhs). With OpenMP the elements are evaluated in
+         * parallel, each thread assembling into its own copy of dest (and of the norms, see ThreadPrivateVector);
+         * serial when the members give more than one vector of norms, or for the materials of assembleGroup_lhs.
+         */
+        static void assembleGroup_rhs (FloatArray& dest, const std::vector<GroupMember> &group, const UnknownNumberingScheme &s, TimeStep* tstep);
         /**
          * Elements of the integration domains of group, in the order of their first appearance, each with the indices
          * of the members acting on it in the order of group (an element listed repeatedly in a set keeps its repeats).

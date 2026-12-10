@@ -54,6 +54,13 @@
 #include "outputmanager.h"
 #include "mpm.h"
 #include "mpmassemblers.h"
+#include "material.h"
+#include "perfscope.h"
+#include "threadprivatevector.h"
+
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 namespace oofem {
     REGISTER_EngngModel(StationaryMPMSProblem);   
@@ -289,8 +296,28 @@ NonStationaryMPMSProblem :: updateSolution(FloatArray &solutionVector, TimeStep 
 void
 mpmUpdateMaterialTempState(EngngModel *problem, TimeStep *tStep)
 {
-    for ( auto &elem : problem->giveDomain(1)->giveElements() ) {
-        if ( auto *cell = dynamic_cast< MPElement * >( elem.get() ) ) {
+    OOFEM_PERF_SCOPE("mpm.statepush");
+    Domain *d = problem->giveDomain(1);
+    const auto &elements = d->giveElements();
+    int nelem = (int)elements.size();
+    // The elements are independent (each pushes the states of its own integration points, see
+    // MPElement::updateTempState): in parallel, unless a material is evaluated under a lock (the
+    // python materials, see Material::supportsConcurrentEvaluation), where threads would only contend.
+    bool concurrent = true;
+    for ( int i = 1; i <= d->giveNumberOfMaterialModels(); i++ ) {
+        if ( !d->giveMaterial(i)->supportsConcurrentEvaluation() ) {
+            concurrent = false;
+            break;
+        }
+    }
+    ( void ) concurrent;
+    MPElement :: beginStatePush();
+    ThreadPrivateVector :: setDefaultLoopSchedule();
+#ifdef _OPENMP
+ #pragma omp parallel for schedule(runtime) if ( concurrent )
+#endif
+    for ( int i = 0; i < nelem; i++ ) {
+        if ( auto *cell = dynamic_cast< MPElement * >( elements [ i ].get() ) ) {
             cell->updateTempState(tStep);
         }
     }

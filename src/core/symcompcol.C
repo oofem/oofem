@@ -206,6 +206,10 @@ void SymCompCol :: times(const FloatArray &x, FloatArray &answer) const
     }
 #endif
 
+    if ( this->timesInParallel(x, answer, true) ) {
+        return;
+    }
+
     answer.resize(this->giveNumberOfRows());
     answer.zero();
 
@@ -266,7 +270,7 @@ int SymCompCol :: assemble(const IntArray &loc, const FloatMatrix &mat)
         }
     }
 
-    this->version++;
+    this->bumpVersion();
 
     return 1;
 }
@@ -304,7 +308,7 @@ int SymCompCol :: assemble(const IntArray &rloc, const IntArray &cloc, const Flo
         }
     }
 
-    this->version++;
+    this->bumpVersion();
 
     return 1;
 }

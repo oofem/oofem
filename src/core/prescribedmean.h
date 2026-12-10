@@ -62,11 +62,15 @@ private:
 
     double c;
 
-    static double domainSize;
+    /// Size (volume, area or length) of the set, computed on first use; < 0 = not computed yet.
+    double domainSize = -1.;
 
     int dofid;
 
     void computeDomainSize();
+
+    /// Location array (in scheme s) of the dofid DOFs of the i-th element of the set (of its side, with elementEdges).
+    void giveElementLocationArray(IntArray &answer, int i, const UnknownNumberingScheme &s);
 
     bool elementEdges;
 
@@ -82,6 +86,9 @@ public:
 
     void assemble(SparseMtrx &answer, TimeStep *tStep, CharType type,
                   const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale = 1.0, void* lock=nullptr) override;
+
+    void giveLocationArrays(std :: vector< IntArray > &rows, std :: vector< IntArray > &cols, CharType type,
+                            const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s) override;
 
     void assembleVector(FloatArray &answer, TimeStep *tStep,
                         CharType type, ValueModeType mode,

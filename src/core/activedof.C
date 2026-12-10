@@ -213,6 +213,7 @@ int ActiveDof :: __givePrescribedEquationNumber()
 
 int ActiveDof :: askNewEquationNumber(TimeStep *tStep)
 {
+    bumpNumberingEpoch(); // cached element location arrays refer to the previous number
     if ( !this->isPrimaryDof() ) {
         return 0;
     }

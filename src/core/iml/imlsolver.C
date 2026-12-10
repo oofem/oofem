@@ -43,6 +43,12 @@
 #include "compcol.h"
 #include "iluprecond.h"
 #include "icprecond.h"
+
+#include <cmath>
+#include <vector>
+#ifdef _OPENMP
+ #include <omp.h>
+#endif
 #include "verbose.h"
 #include "ilucomprowprecond.h"
 #include "linsystsolvertype.h"
@@ -54,6 +60,102 @@
 
 namespace oofem {
 REGISTER_SparseLinSolver(IMLSolver, ST_IML)
+
+#ifdef _OPENMP
+namespace {
+/**
+ * Dot product of a and b over nt threads: partial sums of static blocks, added in the order of the threads (so the
+ * result is reproducible for a given number of threads).
+ */
+double parallelDot(const FloatArray &a, const FloatArray &b, int nt)
+{
+    const int n = a.giveSize();
+    std::vector< double >part(nt, 0.0);
+ #pragma omp parallel num_threads(nt)
+    {
+        double s = 0.0;
+ #pragma omp for schedule(static)
+        for ( int i = 0; i < n; i++ ) {
+            s += a [ i ] * b [ i ];
+        }
+        part [ omp_get_thread_num() ] = s;
+    }
+    double sum = 0.0;
+    for ( double s : part ) {
+        sum += s;
+    }
+    return sum;
+}
+
+/**
+ * The conjugate gradient method of IML (iml/cg.h) with the vector operations in parallel (OpenMP), fused and without
+ * temporaries, for large systems: the same formulas and convergence test; the matrix-vector products are parallel
+ * themselves (CompCol, SymCompCol, DynCompRow), the preconditioner is applied as it is. The dot products sum static
+ * blocks in the order of the threads, so the result is reproducible for a given number of threads (it differs from
+ * the serial one in the rounding of the sums).
+ */
+int parallelCG(const SparseMtrx &A, FloatArray &x, const FloatArray &b, const Preconditioner &M, int &max_iter,
+               double &tol, int nt)
+{
+    const int n = b.giveSize();
+    FloatArray r(n), z, p(n), q;
+    double normb = std::sqrt( parallelDot(b, b, nt) );
+    A.times(x, q);
+ #pragma omp parallel for schedule(static) num_threads(nt)
+    for ( int i = 0; i < n; i++ ) {
+        r [ i ] = b [ i ] - q [ i ];
+    }
+    if ( normb == 0.0 ) {
+        normb = 1;
+    }
+    double resid = std::sqrt( parallelDot(r, r, nt) ) / normb;
+    if ( resid <= tol ) {
+        tol = resid;
+        max_iter = 0;
+        return 0;
+    }
+
+    double rho_1 = 0.0;
+    std::vector< double >part(nt);
+    for ( int it = 1; it <= max_iter; it++ ) {
+        M.solve(r, z);
+        double rho = parallelDot(r, z, nt);
+        double beta = it == 1 ? 0.0 : rho / rho_1;
+ #pragma omp parallel for schedule(static) num_threads(nt)
+        for ( int i = 0; i < n; i++ ) {
+            p [ i ] = it == 1 ? z [ i ] : z [ i ] + beta * p [ i ];
+        }
+        A.times(p, q);
+        double alpha = rho / parallelDot(p, q, nt);
+        // x += alpha p, r -= alpha q, and the norm of the new residual, in one sweep
+        std::fill(part.begin(), part.end(), 0.0);
+ #pragma omp parallel num_threads(nt)
+        {
+            double s = 0.0;
+ #pragma omp for schedule(static)
+            for ( int i = 0; i < n; i++ ) {
+                x [ i ] += alpha * p [ i ];
+                r [ i ] -= alpha * q [ i ];
+                s += r [ i ] * r [ i ];
+            }
+            part [ omp_get_thread_num() ] = s;
+        }
+        double rr = 0.0;
+        for ( double s : part ) {
+            rr += s;
+        }
+        if ( ( resid = std::sqrt(rr) / normb ) <= tol ) {
+            tol = resid;
+            max_iter = it;
+            return 0;
+        }
+        rho_1 = rho;
+    }
+    tol = resid;
+    return 1;
+}
+} // end anonymous namespace
+#endif
 
 IMLSolver :: IMLSolver(Domain *d, EngngModel *m) : SparseLinearSystemNM(d, m),
     lhs(nullptr),
@@ -126,7 +228,19 @@ IMLSolver :: solve(SparseMtrx &A, FloatArray &b, FloatArray &x)
 
     int mi = this->maxite;
     double t = this->tol;
-    if ( solverType == IML_ST_CG ) {
+#ifdef _OPENMP
+    const int nt = omp_get_max_threads();
+    const bool parallel = nt > 1 && b.giveSize() >= SparseMtrx :: giveParallelMinSize() && !omp_in_parallel();
+#else
+    const int nt = 1;
+    const bool parallel = false;
+#endif
+    if ( solverType == IML_ST_CG && parallel ) {
+#ifdef _OPENMP
+        result = parallelCG(* lhs, x, b, * M, mi, t, nt);
+#endif
+        OOFEM_LOG_INFO("CG(%s, %d threads): flag=%d, nite %d, achieved tol. %g\n", M->giveClassName(), nt, result, mi, t);
+    } else if ( solverType == IML_ST_CG ) {
         result = CG(* lhs, x, b, * M, mi, t);
         OOFEM_LOG_INFO("CG(%s): flag=%d, nite %d, achieved tol. %g\n", M->giveClassName(), result, mi, t);
     } else if ( solverType == IML_ST_GMRES ) {

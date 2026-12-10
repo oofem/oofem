@@ -37,9 +37,8 @@
 
 #include <list>
 #include <vector>
-#ifdef _OPENMP
-#include <omp.h>
-#endif
+#include <atomic>
+#include <mutex>
 
 namespace oofem {
 class Domain;
@@ -71,15 +70,22 @@ class BCTracker {
   std::vector<entryListType> elemList;
   /// Domain link
   Domain *domain;
-  bool initialized=false;
-  #ifdef _OPENMP
-    omp_lock_t initLock;
-#endif
+  /**
+   * Set (with release ordering) only after elemList is complete. getElementRecords may be called
+   * concurrently by the threads of the assembly loops (the constitutive update asks for the
+   * temperature and eigenstrain loads of every element), so a thread seeing true (acquire) also
+   * sees the complete lists; until then it waits for initMutex in initialize().
+   */
+  std::atomic< bool > initialized { false };
+  /// Serializes the construction of elemList.
+  std::mutex initMutex;
   
  public:
   BCTracker (Domain *d);
 
+  /// Builds the records, once (later calls return immediately). Thread safe.
   void initialize ();
+  /// Returns the records of the given element, building all records first if necessary. Thread safe.
   const entryListType& getElementRecords (int elem);
 };
   

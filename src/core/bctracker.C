@@ -50,24 +50,21 @@ namespace oofem {
 
 BCTracker :: BCTracker(Domain* d) {
   this->domain = d;
-  #ifdef _OPENMP
-    omp_init_lock(&initLock);
-  #endif
 }
 
 
 void
 BCTracker::initialize() {
-  if ( initialized ) {
-          return;                     // already initialized
+  // Double-checked locking: the first check avoids the lock once the records exist, the second
+  // one (under the lock) lets only one thread build them. Readers must not look at elemList
+  // before initialized is true: it is resized before it is filled.
+  if ( initialized.load(std::memory_order_acquire) ) {
+    return;
   }
-  #ifdef _OPENMP
-      omp_set_lock(&initLock); // if not initialized yet; one thread can proceed with init; others have to wait until init completed
-      if ( this->initialized ) {
-          omp_unset_lock(&initLock); 
-          return;
-      }
-  #endif 
+  std::lock_guard< std::mutex > guard(initMutex);
+  if ( initialized.load(std::memory_order_relaxed) ) {
+    return;
+  }
 
   this->elemList.clear();
   this->elemList.resize(domain->giveNumberOfElements());
@@ -123,15 +120,14 @@ BCTracker::initialize() {
 #endif
     }
   }// end loop over BCs
-  this->initialized = true;
-  #ifdef _OPENMP
-  omp_unset_lock(&initLock);
-  #endif
+  this->initialized.store(true, std::memory_order_release);
 }
   
 const BCTracker::entryListType&
 BCTracker::getElementRecords (int elem) {
-  if (this->elemList.empty()) {
+  // not elemList.empty(): elemList is resized before it is filled, so a non-empty list may still
+  // be under construction by another thread
+  if ( !this->initialized.load(std::memory_order_acquire) ) {
     this->initialize();
   }
   return this->elemList.at(elem-1);

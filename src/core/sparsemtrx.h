@@ -62,7 +62,7 @@ class UnknownNumberingScheme;
 class OOFEM_EXPORT SparseMtrx
 {
 public:
-    typedef long SparseMtrxVersionType;
+    typedef long long SparseMtrxVersionType;
 
 protected:
     /// Number of rows.
@@ -78,20 +78,67 @@ protected:
      * particular matrix; the preconditioner initialization can be demanding
      * and this versioning allows to reuse initialized preconditioner for same
      * matrix, if there is no change;
+     * Versions are unique across matrices (see newVersionBase), so that a solver keeping the address and
+     * the version of the matrix it factorized cannot mistake a new matrix, allocated at the same address,
+     * for it.
      */
     SparseMtrxVersionType version;
+    /**
+     * The first version of a new matrix: a process-wide count of the matrices in the upper 32 bits, so that the
+     * versions of different matrices differ (the changes of one matrix count in the lower bits).
+     */
+    static SparseMtrxVersionType newVersionBase();
+
+public:
+    /**
+     * Number of rows from which the matrix-vector products (and the iterative solvers using them) run in parallel
+     * (OpenMP): 20000 by default, the environment variable OOFEM_PARALLEL_LA_MIN overrides it (e.g. 1, to run small
+     * systems in parallel too, as the regression tests of the parallel paths do). Below it the serial code runs, with
+     * the same results as before.
+     */
+    static int giveParallelMinSize();
+
+protected:
+
+    /// True between beginConcurrentAssembly and endConcurrentAssembly (see there).
+    bool concurrentAssembly = false;
+    /**
+     * Increments the version after a change of the receiver. During a concurrent assembly the
+     * increment is left to endConcurrentAssembly: several threads assembling at the same time
+     * would otherwise race on the shared counter.
+     */
+    void bumpVersion() {
+        if ( !this->concurrentAssembly ) {
+            this->version++;
+        }
+    }
 
 public:
     /**
      * Constructor, creates (n,m) sparse matrix. Due to sparsity character of matrix,
      * not all coefficient are physically stored (in general, zero members are omitted).
      */
-    SparseMtrx(int n=0, int m=0) : nRows(n), nColumns(m), version(0) { }
+    SparseMtrx(int n=0, int m=0) : nRows(n), nColumns(m), version( newVersionBase() ) { }
     /// Destructor
     virtual ~SparseMtrx() { }
 
     /// Return receiver version.
     SparseMtrxVersionType giveVersion() { return this->version; }
+
+    /**
+     * Whether assemble may be called from several threads at the same time, provided that the
+     * calls touch disjoint sets of equations (between beginConcurrentAssembly and
+     * endConcurrentAssembly). True for formats whose assemble only adds into entries of a
+     * structure built beforehand (no allocation, no other shared state).
+     */
+    virtual bool supportsConcurrentAssembly() const { return false; }
+    /// Starts an assembly from several threads, see supportsConcurrentAssembly.
+    void beginConcurrentAssembly() { this->concurrentAssembly = true; }
+    /// Ends an assembly from several threads; the receiver's version is incremented once.
+    void endConcurrentAssembly() {
+        this->concurrentAssembly = false;
+        this->version++;
+    }
 
     /**
      * Checks size of receiver towards requested bounds.

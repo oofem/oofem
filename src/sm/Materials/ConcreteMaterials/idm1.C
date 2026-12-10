@@ -441,6 +441,20 @@ IsotropicDamageMaterial1 :: computeEquivalentStrain(const FloatArray &strain, Ga
         return 0.;
     }
 
+    if ( this->equivStrainType == EST_Mazars && gp->giveMaterialMode() == _3dMat ) {
+        // The 3D case of the Mazars measure below without dynamic arrays: the full strain is the
+        // strain itself, and computePrincipalValues3d is the 3D case of computePrincipalValues
+        // (the same sorted values, summed in the same order).
+        auto principalStrains = StructuralMaterial :: computePrincipalValues3d(FloatArrayF< 6 >(strain), principal_strain);
+        double posNorm = 0.0;
+        for ( int i = 0; i < 3; i++ ) {
+            if ( principalStrains [ i ] > 0.0 ) {
+                posNorm += principalStrains [ i ] * principalStrains [ i ];
+            }
+        }
+        return sqrt(posNorm);
+    }
+
     FloatArray fullStrain;
     StructuralMaterial :: giveFullSymVectorForm( fullStrain, strain, gp->giveMaterialMode() );
     // if plane stress mode -> compute strain in z-direction from condition of zero stress in corresponding direction
@@ -1171,8 +1185,10 @@ IsotropicDamageMaterial1 :: initDamaged(double kappa, FloatArray &strainVector, 
     int indx = 1;
     double le = 0.;
     double E = this->linearElasticMaterial->give('E', gp);
-    FloatArray principalStrains, crackPlaneNormal, fullStrain, crackVect;
-    FloatMatrix principalDir;
+    // reused by the thread: called at every integration point in every iteration until its damage
+    // is committed, these would otherwise be allocated each time
+    static thread_local FloatArray principalStrains, crackPlaneNormal, fullStrain, crackVect;
+    static thread_local FloatMatrix principalDir;
 
     const double e0 = this->give(e0_ID, gp);
     const double ef = this->give(ef_ID, gp);
@@ -1198,10 +1214,9 @@ IsotropicDamageMaterial1 :: initDamaged(double kappa, FloatArray &strainVector, 
         wf = this->wk / ( e0 * E - this->sk ) * ( e0 * E );
     }
 
-    StructuralMaterial :: giveFullSymVectorForm( fullStrain, strainVector, gp->giveMaterialMode() );
-
-
     if ( ( kappa > e0 ) && ( ( status->giveDamage() == 0. ) || ( status->giveLe() == 0.0 ) ) ) {
+        // the full strain is needed only here (it was built for every call, an allocation each time)
+        StructuralMaterial :: giveFullSymVectorForm( fullStrain, strainVector, gp->giveMaterialMode() );
         // zero Le can happen after adaptive update; need to recompute Le
         this->computePrincipalValDir(principalStrains, principalDir, fullStrain, principal_strain);
         // find index of max positive principal strain
@@ -1391,11 +1406,13 @@ IsotropicDamageMaterial1 :: CreateStatus(GaussPoint *gp) const
 MaterialStatus*
 IsotropicDamageMaterial1 :: giveStatus(GaussPoint *gp) const
 {
-    if ( !gp->hasMaterialStatus()) {
-            gp->setMaterialStatus(this->CreateStatus(gp));
-            this->_generateStatusVariables(gp);
+    // one lookup on the hot path: giveMaterialStatus returns nullptr if the point has no status yet
+    if ( auto status = gp->giveMaterialStatus() ) {
+        return static_cast< MaterialStatus * >( status );
     }
-    return static_cast<MaterialStatus*>(gp->giveMaterialStatus());
+    auto status = gp->setMaterialStatus(this->CreateStatus(gp));
+    this->_generateStatusVariables(gp);
+    return static_cast< MaterialStatus * >( status );
 }
 
 

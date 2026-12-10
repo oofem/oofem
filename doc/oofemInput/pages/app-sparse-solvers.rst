@@ -66,13 +66,19 @@ Solver identifiers
      - 8, 9, 10; recommended 8 if symmetric, otherwise 10
    * - 6
      - Intel MKL Pardiso (``ST_MKLPardiso``)
-     - 2
+     - 2, 4; recommended 4 if symmetric, otherwise 2
    * - 7
      - SuperLU_MT (``ST_SuperLU_MT``)
      - 2
    * - 8
      - Pardiso Project (``ST_PardisoProjectOrg``)
      - 2
+   * - 9
+     - MUMPS (``ST_MUMPS``)
+     - 2, 4; recommended 4 if symmetric, otherwise 2
+   * - 10
+     - AMGCL algebraic multigrid (``ST_AMGCL``)
+     - 2, 4; recommended 4 if symmetric, otherwise 2
 
 .. _linsolvstoragecompattable:
 
@@ -91,13 +97,13 @@ Solver identifiers
      - 0, 1
    * - 2
      - ``SMT_CompCol`` — compressed column
-     - 1, 6, 7, 8
+     - 1, 6, 7, 8, 9, 10
    * - 3
      - ``SMT_DynCompCol`` — dynamically growing compressed column
      - 1
    * - 4
      - ``SMT_SymCompCol`` — symmetric compressed column
-     - 1
+     - 1, 6, 9, 10
    * - 5
      - ``SMT_DynCompRow`` — dynamically growing compressed row
      - 1
@@ -139,15 +145,39 @@ Solver identifiers
    | ST_DSS                 | 4  | Sparse direct solver included in OOFEM;                   |
    |                        |    | compile with ``USE_DSS``.                                 |
    +------------------------+----+-----------------------------------------------------------+
-   | ST_MKLPardiso          | 6  | Requires Intel MKL Pardiso.                               |
+   | ST_MKLPardiso          | 6  | Requires Intel MKL (compile with ``USE_ONEAPI`` or        |
+   |                        |    | ``USE_INTEL_MKL_PARDISO``). Threaded (OpenMP). The        |
+   |                        |    | factorization is kept while the matrix does not change.   |
    +------------------------+----+-----------------------------------------------------------+
    | ST_SuperLU_MT          | 7  | SuperLU for shared memory machines.                       |
    +------------------------+----+-----------------------------------------------------------+
    | ST_PardisoProjectOrg   | 8  | Requires the Pardiso solver from pardiso-project.org.     |
    +------------------------+----+-----------------------------------------------------------+
+   | ST_MUMPS               | 9  | Optional ``mumps_ordering`` (in; MUMPS ICNTL(7): 7        |
+   |                        |    | automatic, the default, 0 AMD, 3 SCOTCH, 4 PORD, 5 METIS) |
+   |                        |    | and ``mumps_memrelax`` (in; ICNTL(14), default 30).       |
+   |                        |    | Requires the sequential MUMPS (compile with               |
+   |                        |    | ``USE_MUMPS``; Debian/Ubuntu ``libmumps-seq-dev``).       |
+   |                        |    | Threaded by its BLAS. The factorization is kept while     |
+   |                        |    | the matrix does not change.                               |
+   +------------------------+----+-----------------------------------------------------------+
+   | ST_AMGCL               | 10 | Optional ``lstol`` (rn, default 1e-6), ``lsiter`` (in,    |
+   |                        |    | 1000), ``amgcl_solver`` (in; 0 CG if symmetric, otherwise |
+   |                        |    | BiCGStab, 1 CG, 2 BiCGStab), ``amgcl_nullspace`` (in; 0   |
+   |                        |    | none, the default, 1 rigid body modes for structural      |
+   |                        |    | problems). Smoothed aggregation AMG, threaded (OpenMP).   |
+   |                        |    | Compile with ``USE_AMGCL`` (git submodule                 |
+   |                        |    | ``extern/amgcl``). Not suited to coupled problems.        |
+   +------------------------+----+-----------------------------------------------------------+
 
 Iterative solvers from the IML library
 --------------------------------------
+
+For systems of at least 20000 equations, the conjugate gradient method and
+the matrix-vector products of the compressed storage formats (``smtype`` 2,
+4, 5) run in parallel with the OpenMP threads (``OMP_NUM_THREADS``). The
+environment variable ``OOFEM_PARALLEL_LA_MIN`` sets another number of
+equations from which they do.
 
 :optparam:`stype{in}`
     Which iterative solver from the IML library to use: ``0`` (default) the

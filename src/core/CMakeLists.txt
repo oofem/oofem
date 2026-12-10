@@ -2,7 +2,7 @@
 set (core_unsorted
     classfactory.C
     femcmpnn.C domain.C timestep.C metastep.C gausspoint.C
-    cltypes.C timer.C dictionary.C heap.C grid.C
+    cltypes.C timer.C perfscope.C dictionary.C heap.C grid.C
     connectivitytable.C error.C mathfem.C logger.C util.C
     materialmode.C
     initmodulemanager.C initmodule.C initialcondition.C
@@ -111,6 +111,7 @@ set (core_dofs
 
 set (core_nm
     sparselinsystemnm.C
+    sparsemtrx.C
     sparsenonlinsystemnm.C
     nrsolver.C
     dynamicrelaxationsolver.C
@@ -130,6 +131,14 @@ endif ()
 
 if (USE_PARDISO_ORG)
   list (APPEND core_nm pardisoprojectorgsolver.C)
+endif ()
+
+if (USE_AMGCL)
+  list (APPEND core_nm amgclsolver.C)
+endif ()
+
+if (USE_MUMPS)
+  list (APPEND core_nm mumpssolver.C)
 endif ()
 
 

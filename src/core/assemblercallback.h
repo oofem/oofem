@@ -71,8 +71,17 @@ public:
     virtual void vectorFromNodeLoad(FloatArray &vec, DofManager &dman, NodalLoad *load, TimeStep *tStep, ValueModeType mode) const;
     virtual void assembleFromActiveBC(FloatArray &answer, ActiveBoundaryCondition &bc, TimeStep* tStep, ValueModeType mode, const UnknownNumberingScheme &s, FloatArray *eNorms, void* lock=nullptr) const;
 
-    /// Default implementation takes all the DOF IDs
+    /**
+     * Default implementation takes all the DOF IDs.
+     * A class overriding it has to override cachedLocationFromElement too (to return nullptr).
+     */
     virtual void locationFromElement(IntArray &loc, Element &element, const UnknownNumberingScheme &s, IntArray *dofIds = nullptr) const;
+    /**
+     * The arrays of locationFromElement as kept by the element (Element::giveCachedLocationArray), without copying
+     * them; nullptr if there are none (then locationFromElement is to be used). An assembler taking the location
+     * otherwise (overriding locationFromElement) returns nullptr.
+     */
+    virtual const IntArray *cachedLocationFromElement(Element &element, const UnknownNumberingScheme &s, const IntArray **dofIds = nullptr) const;
     /// Default implementation takes all the DOF IDs
     virtual void locationFromElementNodes(IntArray &loc, Element &element, const IntArray &bNodes, const UnknownNumberingScheme &s, IntArray *dofIds = nullptr) const;
 };
@@ -90,7 +99,10 @@ public:
     virtual void matrixFromEdgeLoad(FloatMatrix &mat, Element &element, BoundaryLoad *load, int edge, TimeStep *tStep) const;
     virtual void assembleFromActiveBC(SparseMtrx &k, ActiveBoundaryCondition &bc, TimeStep* tStep, const UnknownNumberingScheme &s_r, const UnknownNumberingScheme &s_c, void* lock=nullptr) const;
 
+    /// A class overriding it has to override cachedLocationFromElement too (to return nullptr).
     virtual void locationFromElement(IntArray &loc, Element &element, const UnknownNumberingScheme &s, IntArray *dofIds = nullptr) const;
+    /// The location array of locationFromElement as kept by the element, see VectorAssembler::cachedLocationFromElement.
+    virtual const IntArray *cachedLocationFromElement(Element &element, const UnknownNumberingScheme &s, const IntArray **dofIds = nullptr) const;
     virtual void locationFromElementNodes(IntArray &loc, Element &element, const IntArray &bNodes, const UnknownNumberingScheme &s, IntArray *dofIds = nullptr) const;
 };
 

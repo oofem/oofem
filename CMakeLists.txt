@@ -132,6 +132,7 @@ option (USE_MFRONT "Build shared library" OFF)
 
 option (BUILD_EXTRA_BENCHMARKS "Build benchmark target" OFF)
 mark_as_advanced(BUILD_EXTRA_BENCHMARKS)
+option (BUILD_PERF_BENCH "Register performance benchmark smoke tests (ctest -L perf) and the bench target, see tools/bench" OFF)
 option (BUILD_EXTRA_EXAMPLES "Build examples (beam2d_1)" OFF)
 mark_as_advanced(BUILD_EXTRA_EXAMPLES)
 option (BUILD_EXTRA_HEXGRID "Build hexgrid" OFF)
@@ -155,6 +156,9 @@ option (USE_PETSC "Enable PETSc support (specify PETSC_DIR and/or PETSC_ARCH if 
 option (USE_SLEPC "Enable SLEPc support" OFF)
 option (USE_LAPACK "Use LAPACK" OFF)
 option (USE_SUPERLU_MT "Use SUPERLU_MT" OFF)
+option (USE_AMGCL "Enable the AMGCL algebraic multigrid solver (header-only, git submodule extern/amgcl)" OFF)
+option (USE_MUMPS "Enable the MUMPS sparse direct solver (sequential build, threaded by OpenMP/BLAS)" OFF)
+set (MUMPS_DIR CACHE PATH "Manual MUMPS directory (include/, lib/)")
 # Other external libraries
 option (USE_TRIANGLE "Compile with Triangle bindings" OFF)
 option (USE_VTK "Enable VTK (for exporting binary VTU-files)" OFF)
@@ -177,6 +181,7 @@ option (USE_OOFEM_EXE "Build oofem executable" ON)
 OPTION (USE_EIGEN "Use Eigen instead of home-made array classes (experimental)" OFF)
 OPTION (USE_XML "Reader for XML input format (requires pugixml)" ON)
 OPTION (USE_TRACE_FIELDS "Allow tracing field access by setting OOFEM_TRACE_FIELDS_CSV env var" OFF)
+OPTION (USE_PERF_SCOPES "Time coarse computational phases (assembly, solve, ...), see src/core/perfscope.h" OFF)
 
 if (USE_MPI_PARALLEL)
     add_definitions (-D__MPI_PARALLEL_MODE)
@@ -346,6 +351,37 @@ if (USE_LAPACK)
     add_definitions (-D__LAPACK_MODULE)
 endif ()
 
+if (USE_MUMPS)
+    # the sequential (no MPI) build: Debian/Ubuntu libmumps-seq-dev names its libraries *_seq, a build from the
+    # MUMPS sources does not
+    find_path (MUMPS_INCLUDE_DIR dmumps_c.h HINTS "${MUMPS_DIR}/include" PATH_SUFFIXES mumps)
+    find_library (MUMPS_DMUMPS_LIB NAMES dmumps_seq dmumps HINTS "${MUMPS_DIR}/lib")
+    find_library (MUMPS_COMMON_LIB NAMES mumps_common_seq mumps_common HINTS "${MUMPS_DIR}/lib")
+    find_library (MUMPS_MPISEQ_LIB NAMES mpiseq_seq mpiseq HINTS "${MUMPS_DIR}/lib" "${MUMPS_DIR}/libseq")
+    if (NOT MUMPS_INCLUDE_DIR OR NOT MUMPS_DMUMPS_LIB OR NOT MUMPS_COMMON_LIB OR NOT MUMPS_MPISEQ_LIB)
+        message (FATAL_ERROR "MUMPS (sequential) not found; set MUMPS_DIR (Debian/Ubuntu: libmumps-seq-dev)")
+    endif ()
+    include_directories (${MUMPS_INCLUDE_DIR})
+    list (APPEND EXT_LIBS ${MUMPS_DMUMPS_LIB} ${MUMPS_COMMON_LIB} ${MUMPS_MPISEQ_LIB})
+    add_definitions (-D__MUMPS_MODULE)
+    list (APPEND MODULE_LIST "MUMPS")
+endif ()
+
+if (USE_AMGCL)
+    # header-only: only the headers are used (not its CMake project, whose tests need Boost), without Boost
+    if (NOT EXISTS ${PROJECT_SOURCE_DIR}/extern/amgcl/amgcl/amg.hpp)
+        find_package(Git REQUIRED)
+        execute_process(COMMAND ${GIT_EXECUTABLE} submodule update --init -- extern/amgcl
+                        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+    endif ()
+    if (NOT EXISTS ${PROJECT_SOURCE_DIR}/extern/amgcl/amgcl/amg.hpp)
+        message (FATAL_ERROR "AMGCL headers not found in extern/amgcl (git submodule update --init extern/amgcl)")
+    endif ()
+    include_directories (${PROJECT_SOURCE_DIR}/extern/amgcl)
+    add_definitions (-D__AMGCL_MODULE -DAMGCL_NO_BOOST)
+    list (APPEND MODULE_LIST "AMGCL")
+endif ()
+
 if (USE_XML)
     add_definitions(-D_USE_XML)
     add_git_submodule(extern/pugixml)
@@ -354,6 +390,11 @@ endif()
 
 if (USE_TRACE_FIELDS)
     add_definitions(-D_USE_TRACE_FIELDS)
+endif()
+
+# Timing of computational phases reported at the end of the analysis (see src/core/perfscope.h)
+if (USE_PERF_SCOPES)
+    add_definitions(-D__PERF_SCOPES)
 endif()
 
 
@@ -487,6 +528,9 @@ if (USE_ONEAPI)
 
     message(STATUS "Seeking OneAPI libraries...")
     set(MKL_INTERFACE_FULL "intel_lp64" CACHE STRING "MKL interface")
+    # the GNU OpenMP threading layer: MKL then shares the OpenMP runtime (and its threads) of OOFEM, compiled
+    # with -fopenmp, instead of running the Intel one (libiomp5) next to it
+    set(MKL_THREADING "gnu_thread" CACHE STRING "MKL threading layer")
     find_package(MKL CONFIG REQUIRED PATHS $ENV{MKLROOT})
     list (APPEND MODULE_LIST "oneMKL_PARDISO")
     endif ()

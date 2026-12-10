@@ -68,6 +68,11 @@
 /*+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++*/
 
 #include "compcol.h"
+
+#include <algorithm>
+#ifdef _OPENMP
+ #include <omp.h>
+#endif
 #include "floatarray.h"
 #include "engngm.h"
 #include "domain.h"
@@ -131,6 +136,10 @@ void CompCol :: times(const FloatArray &x, FloatArray &answer) const
         OOFEM_ERROR("incompatible dimensions");
     }
 
+    if ( this->timesInParallel(x, answer, false) ) {
+        return;
+    }
+
     answer.resize(this->giveNumberOfRows());
     answer.zero();
 
@@ -140,6 +149,82 @@ void CompCol :: times(const FloatArray &x, FloatArray &answer) const
             answer[ rowind[t] ] += val[t] * rhs;
         }
     }
+}
+
+
+bool CompCol :: timesInParallel(const FloatArray &x, FloatArray &answer, bool lowerSymmetric) const
+{
+#ifdef _OPENMP
+    const int n = this->giveNumberOfColumns(), nr = this->giveNumberOfRows();
+    const int nt = omp_get_max_threads();
+    if ( nt < 2 || n < SparseMtrx :: giveParallelMinSize() || omp_in_parallel() || &x == &answer ) {
+        return false;
+    }
+    ParallelProductWork &w = this->parallelWork;
+    if ( ( int ) w.y.size() != nt ) {
+        w.y.assign(nt, FloatArray() );
+    }
+    // a thread not in the team (dynamic adjustment) contributes nothing
+    w.lo.assign(nt, nr);
+    w.hi.assign(nt, -1);
+
+ #pragma omp parallel num_threads(nt)
+    {
+        const int t = omp_get_thread_num();
+        FloatArray &y = w.y [ t ];
+        if ( y.giveSize() != nr ) {
+            y.resize(nr); // zero; the rows written are zeroed again after every product
+        }
+        int lo = nr, hi = -1;
+ #pragma omp for schedule(static)
+        for ( int j = 0; j < n; j++ ) {
+            const double rhs = x [ j ];
+            const int k0 = colptr [ j ], k1 = colptr [ j + 1 ];
+            if ( lowerSymmetric ) {
+                // the products of SymCompCol::times: the strict lower triangle of column j both as a column and
+                // as a row, then the diagonal (the first entry of the column)
+                double sum = 0.0;
+                for ( int k = k0 + 1; k < k1; k++ ) {
+                    const int i = rowind [ k ];
+                    y [ i ] += val [ k ] * rhs;
+                    sum += val [ k ] * x [ i ];
+                    hi = std :: max(hi, i);
+                }
+                y [ j ] += sum + val [ k0 ] * rhs;
+                lo = std :: min(lo, j);
+                hi = std :: max(hi, j);
+            } else {
+                for ( int k = k0; k < k1; k++ ) {
+                    const int i = rowind [ k ];
+                    y [ i ] += val [ k ] * rhs;
+                    lo = std :: min(lo, i);
+                    hi = std :: max(hi, i);
+                }
+            }
+        }
+        w.lo [ t ] = lo;
+        w.hi [ t ] = hi;
+    }
+
+    answer.resize(nr);
+ #pragma omp parallel for schedule(static) num_threads(nt)
+    for ( int i = 0; i < nr; i++ ) {
+        double s = 0.0;
+        for ( int t = 0; t < nt; t++ ) {
+            if ( i >= w.lo [ t ] && i <= w.hi [ t ] ) {
+                s += w.y [ t ] [ i ];
+                w.y [ t ] [ i ] = 0.0;
+            }
+        }
+        answer [ i ] = s;
+    }
+    return true;
+#else
+    ( void ) x;
+    ( void ) answer;
+    ( void ) lowerSymmetric;
+    return false;
+#endif
 }
 
 
@@ -310,7 +395,7 @@ int CompCol :: assemble(const IntArray &loc, const FloatMatrix &mat)
     }
 
     // increment version
-    this->version++;
+    this->bumpVersion();
 
     return 1;
 }
@@ -349,7 +434,7 @@ int CompCol :: assemble(const IntArray &rloc, const IntArray &cloc, const FloatM
         }
     }
 
-    this->version++;
+    this->bumpVersion();
 
     return 1;
 }

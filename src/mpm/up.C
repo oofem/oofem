@@ -426,7 +426,9 @@ private:
 const FEI3dHexaLin  UPBrick11::uInterpol;
 const FEI3dHexaLin  UPBrick11::pInterpol;
 const Variable UPBrick11::p(&UPBrick11::pInterpol, FT_Pressure, Variable::VariableType::scalar, 1, NULL, {11});
-const Variable UPBrick11::u(&UPBrick11::uInterpol, FT_Displacements, Variable::VariableType::vector, 3, NULL, {1,2,3});
+// u uses the same interpolation object as pInterpol: the interpolations are the same, and the per-thread dN/dx of an
+// integration point (MPElement::evaldNdx, kept per interpolation object) is then computed once for both fields
+const Variable UPBrick11::u(&UPBrick11::pInterpol, FT_Displacements, Variable::VariableType::vector, 3, NULL, {1,2,3});
 
 #define _IFT_UPBrick11_Name "upbrick11"
 REGISTER_Element(UPBrick11)
@@ -512,7 +514,9 @@ private:
 const FEI2dQuadLin  UPQuad11::uInterpol(1,2);
 const FEI2dQuadLin  UPQuad11::pInterpol(1,2);
 const Variable UPQuad11::p(&UPQuad11::pInterpol, FT_Pressure, Variable::VariableType::scalar, 1, NULL, {11});
-const Variable UPQuad11::u(&UPQuad11::uInterpol, FT_Displacements, Variable::VariableType::vector, 2, NULL, {1,2});
+// u uses the same interpolation object as pInterpol: the interpolations are the same, and the per-thread dN/dx of an
+// integration point (MPElement::evaldNdx, kept per interpolation object) is then computed once for both fields
+const Variable UPQuad11::u(&UPQuad11::pInterpol, FT_Displacements, Variable::VariableType::vector, 2, NULL, {1,2});
 
 #define _IFT_UPQuad11_Name "upquad11"
 REGISTER_Element(UPQuad11)
@@ -598,7 +602,9 @@ private:
 const FEI1dLin  UPLine11::uInterpol(1);
 const FEI1dLin  UPLine11::pInterpol(1);
 const Variable UPLine11::p(&UPLine11::pInterpol, FT_Pressure, Variable::VariableType::scalar, 1, NULL, {11});
-const Variable UPLine11::u(&UPLine11::uInterpol, FT_Displacements, Variable::VariableType::vector, 1, NULL, {1});
+// u uses the same interpolation object as pInterpol: the interpolations are the same, and the per-thread dN/dx of an
+// integration point (MPElement::evaldNdx, kept per interpolation object) is then computed once for both fields
+const Variable UPLine11::u(&UPLine11::pInterpol, FT_Displacements, Variable::VariableType::vector, 1, NULL, {1});
 
 #define _IFT_UPLine11_Name "upline11"
 REGISTER_Element(UPLine11)

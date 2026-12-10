@@ -2,7 +2,9 @@ beam2d_1.out
 Homework www sm40 no. 1
 #only momentum influence to the displacements is taken into account
 #beamShearCoeff is artificially enlarged.
-StaticStructural nsteps 3 nmodules 1
+# profileopt 0: the penalty stiffnesses (area 1.e8, beamShearCoeff 1.e18) make the system so ill-conditioned
+# that the reactions depend on the equation order at 1e-5, the tolerance of the 5-digit reference values
+StaticStructural nsteps 3 profileopt 0 nmodules 1
 #vtkxml tstep_all primvars 1 1 vars 1 7 stype 0
 errorcheck
 domain 2dBeam

@@ -196,12 +196,12 @@ public:
     void giveRealStressVector(FloatArray &answer, GaussPoint *gp,
                               const FloatArray &reducedStrain, TimeStep *tStep) const override;
 
-    FloatArrayF<6> giveRealStressVector_3d(const FloatArrayF<6> &strain, GaussPoint *gp, TimeStep *tStep) const override
-    {
-        FloatArray answer;
-        const_cast<IsotropicDamageMaterial*>(this)->giveRealStressVector(answer, gp, strain, tStep);
-        return answer;
-    }
+    /**
+     * 3D stress update with fixed size arrays: the same arithmetic as giveRealStressVector for
+     * _3dMat (bitwise identical results), without its dynamic 6x6 stiffness matrix and temporary
+     * arrays. Derived classes overriding giveRealStressVector must override this method as well.
+     */
+    FloatArrayF<6> giveRealStressVector_3d(const FloatArrayF<6> &strain, GaussPoint *gp, TimeStep *tStep) const override;
     FloatArrayF<4> giveRealStressVector_PlaneStrain( const FloatArrayF<4> &strain, GaussPoint *gp, TimeStep *tStep) const override
     {
         FloatArray answer;
@@ -277,6 +277,20 @@ public:
     void restoreContext(DataStream &stream, ContextMode mode) override;
     
 protected:
+    /**
+     * Evaluates the damage-driving variable and the damage for the given equivalent strain
+     * according to the loading/unloading criterion; shared by giveRealStressVector and
+     * giveRealStressVector_3d.
+     * @param tempKappa Resulting temporary value of kappa.
+     * @param omega Resulting damage.
+     * @param equivStrain Equivalent strain.
+     * @param strain Stress dependent strain (passed to initDamaged and computeDamageParam).
+     * @param gp Integration point.
+     * @param status Status of gp.
+     */
+    void computeKappaAndDamage(double &tempKappa, double &omega, double equivStrain, FloatArray &strain,
+                               GaussPoint *gp, IsotropicDamageMaterialStatus *status) const;
+
     /**
      * Abstract service allowing to perform some initialization, when damage first appear.
      * @param kappa Scalar measure of strain level.

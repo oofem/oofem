@@ -425,7 +425,8 @@ void PrescribedGradientBCWeak :: assemble( SparseMtrx &answer,
             for ( auto &gp: *el.mIntRule ) {
 
                 gpCoordArray.push_back( gp->giveGlobalCoordinates() );
-                assembleGPContrib(answer, tStep, type, r_s, c_s, el, *gp, scale);
+                // the lock guards the writes into answer: active boundary conditions are assembled in parallel
+                assembleGPContrib(answer, tStep, type, r_s, c_s, el, *gp, scale, lock);
             }
         }
 

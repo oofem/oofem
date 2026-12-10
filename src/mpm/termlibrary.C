@@ -62,7 +62,7 @@ void BTSigTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp,
 
 void BTSigTerm::evaluate_lin_add (FloatMatrix& answer, double factor, MPElement& e, GaussPoint* gp, TimeStep* tstep) const {
     // accumulates factor B^T D B directly; only its upper triangle when the term is symmetric (see Term::isSymmetric)
-    FloatMatrix D, B, DB;
+    static thread_local FloatMatrix D, B, DB; // kept per thread: no allocation per integration point
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, TangentStiffness, gp, tstep);
     this->grad(B, this->field, this->field->interpolation, e, gp, gp->giveMaterialMode());
     DB.beProductOf(D, B);
@@ -151,7 +151,7 @@ void gNTfTerm::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp, 
 
 void gNTfTerm::evaluate_lin_add (FloatMatrix& answer, double factor, MPElement& e, GaussPoint* gp, TimeStep* tstep) const  {
     // accumulates factor B^T D B directly; only its upper triangle when the term is symmetric (see Term::isSymmetric)
-    FloatMatrix D, B, DB;
+    static thread_local FloatMatrix D, B, DB; // kept per thread: no allocation per integration point
     e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, lhsType, gp, tstep);
     this->grad(B, this->field, this->field->interpolation, e, gp);
     DB.beProductOf(D, B);
@@ -376,14 +376,14 @@ void NTcN::evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp, Time
 
 void NTcN::evaluate_lin_add (FloatMatrix& answer, double factor, MPElement& e, GaussPoint* gp, TimeStep* tstep) const  {
     // accumulates the upper triangle of factor c N N^T directly (the term is symmetric)
-    FloatArray Np;
+    static thread_local FloatArray Np; // kept per thread: no allocation per integration point
     this->field->interpolation->evalN(Np, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&e));
     answer.plusDyadSymmUpper(Np, factor * e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicValue(ctype, gp, tstep));
 }
 
 void NTcN::evaluate (FloatArray& answer, MPElement& cell, GaussPoint* gp, TimeStep* tstep) const  {
     // S p with S = c N N^T (see evaluate_lin) is evaluated as N c (N p): a dot product instead of forming S
-    FloatArray p;
+    static thread_local FloatArray p; // kept per thread: no allocation per integration point
     cell.getUnknownVector(p, this->field, unknownFieldVMT, tstep);
     this->field->interpolation->evalN(answer, gp->giveNaturalCoordinates(), FEIElementGeometryWrapper(&cell));
     answer.times(cell.giveCrossSection()->giveMaterial(gp)->giveCharacteristicValue(ctype, gp, tstep) * answer.dotProduct(p));

@@ -95,7 +95,7 @@ SkylineUnsym :: toFloatMatrix(FloatMatrix &answer) const
 double &
 SkylineUnsym :: at(int i, int j)
 {
-    this->version++;
+    this->bumpVersion();
 
     if ( i < j ) {
         return this->rowColumns[j-1].atU(i);
@@ -148,7 +148,7 @@ SkylineUnsym :: assemble(const IntArray &loc, const FloatMatrix &mat)
         }
     }
 
-    this->version++;
+    this->bumpVersion();
 
     return 1;
 }
@@ -173,7 +173,7 @@ SkylineUnsym :: assemble(const IntArray &rloc, const IntArray &cloc, const Float
         }
     }
 
-    this->version++;
+    this->bumpVersion();
 
     return 1;
 }

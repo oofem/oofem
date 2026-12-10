@@ -39,6 +39,7 @@
 #include "nummet.h"
 #include "sparsemtrx.h"
 #include "engngm.h"
+#include "connectivitytable.h"
 #include "oofemcfg.h"
 #include "timestep.h"
 #include "metastep.h"
@@ -50,6 +51,8 @@
 #include "nodalload.h"
 #include "oofemenv.h"
 #include "timer.h"
+#include "perfscope.h"
+#include "threadprivatevector.h"
 #include "dofmanager.h"
 #include "node.h"
 #include "activebc.h"
@@ -91,6 +94,7 @@
 
 #include <cstdio>
 #include <cstdarg>
+#include <cstdlib>
 #include <ctime>
 #ifdef _OPENMP
     #include <omp.h>
@@ -116,7 +120,7 @@ EngngModel :: EngngModel(int i, EngngModel *_master) : domainNeqs(), domainPresc
     equationNumberingCompleted = 0;
     ndomains = 0;
     nMetaSteps = 0;
-    profileOpt = false;
+    profileOpt = -1;
     nonLinFormulation = UNKNOWN;
 
 
@@ -307,7 +311,7 @@ EngngModel :: initializeFrom(const std::shared_ptr<InputRecord> &ir)
 
     renumberFlag = false;
     IR_GIVE_OPTIONAL_FIELD(ir, renumberFlag, _IFT_EngngModel_renumberFlag);
-    profileOpt = false;
+    profileOpt = -1;
     IR_GIVE_OPTIONAL_FIELD(ir, profileOpt, _IFT_EngngModel_profileOpt);
 
     // get explicit nmsteps param (text), or size of the <Metasteps> sub-group (xml)
@@ -467,13 +471,17 @@ EngngModel :: forceEquationNumbering(int id)
     // OUTPUT:
     // sets this->numberOfEquations and this->numberOfPrescribedEquations and returns this value
 
+    OOFEM_PERF_SCOPE("em.numbering");
     Domain *domain = this->giveDomain(id);
     TimeStep *currStep = this->giveCurrentStep();
 
     this->domainNeqs.at(id) = 0;
     this->domainPrescribedNeqs.at(id) = 0;
 
-    if ( !this->profileOpt ) {
+    // Sloan's profile reduction is the default (it costs little and the skyline solvers gain much);
+    // it does not work in parallel mode, where it is used only on request.
+    bool useSloan = this->profileOpt > 0 || ( this->profileOpt < 0 && !this->isParallel() );
+    if ( !useSloan ) {
         for ( auto &node : domain->giveDofManagers() ) {
             node->askNewEquationNumbers(currStep);
         }
@@ -699,6 +707,8 @@ EngngModel :: updateAttributes(MetaStep *mStep)
 void
 EngngModel :: updateYourself(TimeStep *tStep)
 {
+    // commit of the converged state (dof managers, elements = material statuses)
+    OOFEM_PERF_SCOPE("em.update");
     for ( auto &domain: domainList ) {
 #  ifdef VERBOSE
         VERBOSE_PRINT0( "Updating domain ", domain->giveNumber() )
@@ -762,6 +772,7 @@ EngngModel :: terminate(TimeStep *tStep)
 void
 EngngModel :: doStepOutput(TimeStep *tStep)
 {
+    OOFEM_PERF_SCOPE("em.output");
     // output using output modules (standard text output, ...) followed by export modules
     exportModuleManager.doOutput(tStep);
 }
@@ -961,9 +972,40 @@ EngngModel :: reportOutputAt(OutputWriter &writer, TimeStep *tStep, const Output
     }
 }
 
+#ifdef _OPENMP
+namespace {
+/// Smallest number of threads for which the matrix is assembled by colours. With fewer threads
+/// the colour order (elements scattered over the whole mesh) costs more cache locality than the
+/// lock-free scatter saves, so the locked loop in element order is faster: on an 8-core
+/// i9-9900K the colours lose up to 20 % at 4-6 threads and gain 2-35 % at 8 (lspace, ltrspace,
+/// tmbrick11 cubes). The crossover depends on the machine; the environment variable
+/// OOFEM_ASSEMBLY_COLOR_MIN_THREADS overrides the default (1 = always by colours).
+int giveColoredAssemblyMinThreads()
+{
+    constexpr int defaultMinThreads = 8;
+    static const int minThreads = [] {
+        const char *env = std::getenv("OOFEM_ASSEMBLY_COLOR_MIN_THREADS");
+        return env ? std::atoi(env) : defaultMinThreads;
+    }();
+    return minThreads;
+}
+} // end anonymous namespace
+#endif
+
+bool EngngModel :: useColoredAssembly(const SparseMtrx &answer)
+{
+#ifdef _OPENMP
+    return answer.supportsConcurrentAssembly() && omp_get_max_threads() >= giveColoredAssemblyMinThreads();
+#else
+    return false;
+#endif
+}
+
 void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAssembler &ma,
                             const UnknownNumberingScheme &s, Domain *domain)
 {
+    // timing of the matrix assembly (element matrices + scatter into the sparse matrix)
+    OOFEM_PERF_SCOPE("asm.matrix");
     IntArray loc;
     FloatMatrix mat, R;
 #ifdef _OPENMP
@@ -973,32 +1015,75 @@ void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAss
 
     this->timer.resumeTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
     int nelem = domain->giveNumberOfElements();
-#ifdef _OPENMP
-#pragma omp parallel for shared(answer) private(mat, R, loc)
-#endif
-    for ( int ielem = 1; ielem <= nelem; ielem++ ) {
+
+    // computes the contribution mat of an element and returns its location array: the one kept by the
+    // element when there is (MatrixAssembler::cachedLocationFromElement), loc otherwise; nullptr if the
+    // element has no contribution
+    auto elementContribution = [&] (int ielem, IntArray &loc, FloatMatrix &mat, FloatMatrix &R) -> const IntArray * {
         auto element = domain->giveElement(ielem);
         // skip remote elements (these are used as mirrors of remote elements on other domains
         // when nonlocal constitutive models are used. They introduction is necessary to
         // allow local averaging on domains without fine grain communication between domains).
         if ( element->giveParallelMode() == Element_remote || !element->isActivated(tStep) || !this->isElementActivated(element) ) {
-            continue;
+            return nullptr;
         }
 
         ma.matrixFromElement(mat, *element, tStep);
-
-        if ( mat.isNotEmpty() ) {
+        if ( !mat.isNotEmpty() ) {
+            return nullptr;
+        }
+        const IntArray *cloc = ma.cachedLocationFromElement(*element, s);
+        if ( !cloc ) {
             ma.locationFromElement(loc, *element, s);
-            ///@todo This rotation matrix is not flexible enough.. it can only work with full size matrices and doesn't allow for flexibility in the matrixassembler.
-            if ( element->giveRotationMatrix(R) ) {
-                mat.rotatedWith(R);
-            }
+            cloc = & loc;
+        }
+        ///@todo This rotation matrix is not flexible enough.. it can only work with full size matrices and doesn't allow for flexibility in the matrixassembler.
+        if ( element->giveRotationMatrix(R) ) {
+            mat.rotatedWith(R);
+        }
+        return cloc;
+    };
 
+#ifdef _OPENMP
+    // Lock-free assembly: the elements of one colour share no equation, so they are scattered
+    // from several threads at the same time; the colours follow one another (the barrier at the
+    // end of each omp for). Every entry is then summed in the same order (by colour) whatever
+    // the number of threads. Matrices whose assemble has other shared state keep the lock, and
+    // so do runs with few threads (see giveColoredAssemblyMinThreads).
+    const std::vector< IntArray > *colors = useColoredAssembly(answer) ?
+                                            domain->giveConnectivityTable()->giveAssemblyColors(s) : nullptr;
+    if ( colors ) {
+        answer.beginConcurrentAssembly();
+ #pragma omp parallel shared(answer)
+        {
+            IntArray loc;
+            FloatMatrix mat, R;
+            for ( const IntArray &elems : * colors ) {
+                int n = elems.giveSize();
+ #pragma omp for schedule(runtime)
+                for ( int k = 0; k < n; k++ ) {
+                    const IntArray *cloc = elementContribution(elems [ k ], loc, mat, R);
+                    if ( cloc && answer.assemble(* cloc, mat) == 0 ) {
+                        OOFEM_ERROR("sparse matrix assemble error");
+                    }
+                }
+            }
+        }
+        answer.endConcurrentAssembly();
+    } else
+#endif
+    {
+#ifdef _OPENMP
+#pragma omp parallel for shared(answer) private(mat, R, loc)
+#endif
+        for ( int ielem = 1; ielem <= nelem; ielem++ ) {
+            if ( const IntArray *cloc = elementContribution(ielem, loc, mat, R) ) {
 #ifdef _OPENMP
  #pragma omp critical
 #endif
-            if ( answer.assemble(loc, mat) == 0 ) {
-                OOFEM_ERROR("sparse matrix assemble error");
+                if ( answer.assemble(* cloc, mat) == 0 ) {
+                    OOFEM_ERROR("sparse matrix assemble error");
+                }
             }
         }
     }
@@ -1117,6 +1202,7 @@ void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAss
                             Domain *domain)
 // Same as assemble, but with different numbering for rows and columns
 {
+    OOFEM_PERF_SCOPE("asm.matrix");
     IntArray r_loc, c_loc, dofids(0);
     FloatMatrix mat, R;
 #ifdef _OPENMP
@@ -1126,31 +1212,64 @@ void EngngModel :: assemble(SparseMtrx &answer, TimeStep *tStep, const MatrixAss
 
     this->timer.resumeTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
     int nelem = domain->giveNumberOfElements();
-#ifdef _OPENMP
-#pragma omp parallel for shared(answer) private(mat, R, r_loc, c_loc)
-#endif
-    for ( int ielem = 1; ielem <= nelem; ielem++ ) {
-        Element *element = domain->giveElement(ielem);
 
+    // computes the contribution (mat, r_loc, c_loc) of an element; false if it has none
+    auto elementContribution = [&] (int ielem, IntArray &r_loc, IntArray &c_loc, FloatMatrix &mat, FloatMatrix &R) {
+        Element *element = domain->giveElement(ielem);
         if ( element->giveParallelMode() == Element_remote || !element->isActivated(tStep) || !this->isElementActivated(element) ) {
-            continue;
+            return false;
         }
 
         ma.matrixFromElement(mat, *element, tStep);
-        if ( mat.isNotEmpty() ) {
-            ma.locationFromElement(r_loc, *element, rs);
-            ma.locationFromElement(c_loc, *element, cs);
-            // Rotate it
-            ///@todo This rotation matrix is not flexible enough.. it can only work with full size matrices and doesn't allow for flexibility in the matrixassembler.
-            if ( element->giveRotationMatrix(R) ) {
-                mat.rotatedWith(R);
-            }
+        if ( !mat.isNotEmpty() ) {
+            return false;
+        }
+        ma.locationFromElement(r_loc, *element, rs);
+        ma.locationFromElement(c_loc, *element, cs);
+        // Rotate it
+        ///@todo This rotation matrix is not flexible enough.. it can only work with full size matrices and doesn't allow for flexibility in the matrixassembler.
+        if ( element->giveRotationMatrix(R) ) {
+            mat.rotatedWith(R);
+        }
+        return true;
+    };
 
+#ifdef _OPENMP
+    // Lock-free assembly by colours, as in assemble with one numbering. The colours come from
+    // the row numbering: elements of one colour share no row, so they write disjoint entries.
+    const std::vector< IntArray > *colors = useColoredAssembly(answer) ?
+                                            domain->giveConnectivityTable()->giveAssemblyColors(rs) : nullptr;
+    if ( colors ) {
+        answer.beginConcurrentAssembly();
+ #pragma omp parallel shared(answer)
+        {
+            IntArray r_loc, c_loc;
+            FloatMatrix mat, R;
+            for ( const IntArray &elems : * colors ) {
+                int n = elems.giveSize();
+ #pragma omp for schedule(runtime)
+                for ( int k = 0; k < n; k++ ) {
+                    if ( elementContribution(elems [ k ], r_loc, c_loc, mat, R) && answer.assemble(r_loc, c_loc, mat) == 0 ) {
+                        OOFEM_ERROR("sparse matrix assemble error");
+                    }
+                }
+            }
+        }
+        answer.endConcurrentAssembly();
+    } else
+#endif
+    {
+#ifdef _OPENMP
+#pragma omp parallel for shared(answer) private(mat, R, r_loc, c_loc)
+#endif
+        for ( int ielem = 1; ielem <= nelem; ielem++ ) {
+            if ( elementContribution(ielem, r_loc, c_loc, mat, R) ) {
 #ifdef _OPENMP
  #pragma omp critical
 #endif
-            if ( answer.assemble(r_loc, c_loc, mat) == 0 ) {
-                OOFEM_ERROR("sparse matrix assemble error");
+                if ( answer.assemble(r_loc, c_loc, mat) == 0 ) {
+                    OOFEM_ERROR("sparse matrix assemble error");
+                }
             }
         }
     }
@@ -1182,6 +1301,8 @@ void EngngModel :: assembleVector(FloatArray &answer, TimeStep *tStep,
                                   const VectorAssembler &va, ValueModeType mode,
                                   const UnknownNumberingScheme &s, Domain *domain, FloatArray *eNorms)
 {
+    // timing of the vector assembly (internal forces, loads, ...)
+    OOFEM_PERF_SCOPE("asm.vector");
     if ( eNorms ) {
         int maxdofids = domain->giveMaxDofID();
 #ifdef __MPI_PARALLEL_MODE
@@ -1432,11 +1553,7 @@ void EngngModel :: assembleVectorFromElements(FloatArray &answer, TimeStep *tSte
 // and assembling every contribution to answer
 //
 {
-    IntArray loc, dofids;
-    FloatMatrix R;
-    FloatArray charVec;
     int nelem = domain->giveNumberOfElements();
-    bool assembleFlag = false;
 
     ///@todo Checking the chartype is not since there could be some other chartype in the future. We need to try and deal with chartype in a better way.
     /// For now, this is the best we can do.
@@ -1446,164 +1563,167 @@ void EngngModel :: assembleVectorFromElements(FloatArray &answer, TimeStep *tSte
     }
 
     this->timer.resumeTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
-    ///@todo Consider using private answer variables and sum them up at the end, but it just might be slower then a shared variable.
+    // Every thread assembles into its own copy of answer (and eNorms), the copies are summed by
+    // acc.reduce() after the parallel region, so the scatter needs no critical section.
+    // The loops use schedule(runtime). Without OMP_SCHEDULE the schedule is guided (set by
+    // ThreadPrivateVector::setDefaultLoopSchedule(), which explains the choice with measurements):
+    // contiguous chunks keep the locality of neighbouring elements, small final chunks balance the
+    // load. OMP_SCHEDULE=static makes the assembled vector bitwise reproducible for a given number
+    // of threads (the matrices are still assembled in a critical section, in a varying order).
+    ThreadPrivateVector acc(answer, eNorms);
 #ifdef _OPENMP
-#pragma omp parallel for shared(answer, eNorms) private(R, charVec, loc, dofids)
+ #pragma omp parallel num_threads(acc.giveNumberOfThreads())
 #endif
-    for ( int i = 1; i <= nelem; i++ ) {
+    {
+        IntArray loc, dofids;
+        FloatMatrix R;
+        FloatArray charVec;
+        FloatArray &localAnswer = acc.local();
+        FloatArray *localNorms = acc.localNorms();
 
-      Element *element = domain->giveElement(i);
+        // The three loops (element contributions, body loads, boundary loads) are kept separate,
+        // so that the summation order of the serial run is the same as before.
+#ifdef _OPENMP
+ #pragma omp for schedule(runtime) nowait
+#endif
+        for ( int i = 1; i <= nelem; i++ ) {
+            Element *element = domain->giveElement(i);
 
-        // skip remote elements (these are used as mirrors of remote elements on other domains
-        // when nonlocal constitutive models are used. They introduction is necessary to
-        // allow local averaging on domains without fine grain communication between domains).
-        if ( element->giveParallelMode() == Element_remote ) {
-            continue;
-        }
-
-        if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
-            continue;
-        }
-
-        va.vectorFromElement(charVec, *element, tStep, mode);
-
-        if ( charVec.isNotEmpty() ) {
-            if ( element->giveRotationMatrix(R) ) {
-                charVec.rotatedWith(R, 't');
+            // skip remote elements (these are used as mirrors of remote elements on other domains
+            // when nonlocal constitutive models are used. They introduction is necessary to
+            // allow local averaging on domains without fine grain communication between domains).
+            if ( element->giveParallelMode() == Element_remote ) {
+                continue;
             }
-            va.locationFromElement(loc, *element, s, & dofids);
-#ifdef _OPENMP
-#pragma omp critical
-#endif
-            {
-                answer.assemble(charVec, loc);
-                if ( eNorms ) {
-                    eNorms->assembleSquared(charVec, dofids);
-                }
+
+            if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
+                continue;
             }
-        }
-    }
 
-#ifdef _OPENMP
-#pragma omp parallel for shared(answer, eNorms) private(R, charVec, loc, dofids)
-#endif
-    for ( int i = 1; i <= nelem; i++ ) {
-        Element *element = domain->giveElement(i);
+            va.vectorFromElement(charVec, *element, tStep, mode);
 
-        // skip remote elements (these are used as mirrors of remote elements on other domains
-        // when nonlocal constitutive models are used. They introduction is necessary to
-        // allow local averaging on domains without fine grain communication between domains).
-        if ( element->giveParallelMode() == Element_remote ) {
-            continue;
-        }
-
-        if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
-            continue;
-        }
-
-        // obtain form element its body, surface, edge, and point loads
-        const IntArray& list = element->giveBodyLoadList();
-        if (!list.isEmpty()) {
-          for (int iload=1; iload<=list.giveSize(); iload++) { // loop over body loads
-            BodyLoad *bodyLoad;
-            if ((bodyLoad = dynamic_cast< BodyLoad * >(domain->giveLoad(list.at(iload))))) {
-              charVec.clear();
-              va.vectorFromLoad(charVec, *element, bodyLoad, tStep, mode);
-
-              if ( charVec.isNotEmpty() ) {
+            if ( charVec.isNotEmpty() ) {
                 if ( element->giveRotationMatrix(R) ) {
-                  charVec.rotatedWith(R, 't');
+                    charVec.rotatedWith(R, 't');
                 }
-
-                va.locationFromElement(loc, *element, s, & dofids);
-#ifdef _OPENMP
-#pragma omp critical
-#endif
-                {
-                    answer.assemble(charVec, loc);            
-                    if ( eNorms ) {
-                        eNorms->assembleSquared(charVec, dofids);
-                    }
+                // the arrays kept by the element when there are, instead of copies (see cachedLocationFromElement)
+                const IntArray *cdofids = nullptr;
+                const IntArray *cloc = va.cachedLocationFromElement(*element, s, localNorms ? & cdofids : nullptr);
+                if ( !cloc ) {
+                    va.locationFromElement(loc, *element, s, & dofids);
+                    cloc = & loc;
+                    cdofids = & dofids;
                 }
-              }
+                localAnswer.assemble(charVec, * cloc);
+                if ( localNorms ) {
+                    localNorms->assembleSquared(charVec, * cdofids);
+                }
             }
-            
-          } // loop over body load list
-        } // if (!(list = element->giveBodyLoadList()).isEmpty())
-    }
+        }
 
 #ifdef _OPENMP
-#pragma omp parallel for shared(answer, eNorms) private(R, charVec, loc, dofids, assembleFlag)
+ #pragma omp for schedule(runtime) nowait
 #endif
-    for ( int i = 1; i <= nelem; i++ ) {
-        Element *element = domain->giveElement(i);
+        for ( int i = 1; i <= nelem; i++ ) {
+            Element *element = domain->giveElement(i);
 
-        // skip remote elements (these are used as mirrors of remote elements on other domains
-        // when nonlocal constitutive models are used. They introduction is necessary to
-        // allow local averaging on domains without fine grain communication between domains).
-        if ( element->giveParallelMode() == Element_remote ) {
-            continue;
-        }
-
-        if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
-            continue;
-        }
-
-        // obtain from element its boundaryloads (surface+edge)
-        const IntArray& list2 = element->giveBoundaryLoadList();
-
-        for (int j=1; j<=list2.giveSize()/2; j++) { // loop over boundary loads
-            int iload = list2.at(j * 2 - 1) ;
-            int boundary = list2.at(j * 2);
-            SurfaceLoad *sLoad;
-            EdgeLoad *eLoad;
-            assembleFlag = false;
-            IntArray bNodes;
-
-            if ((eLoad = dynamic_cast< EdgeLoad * >(domain->giveLoad(iload)))) {
-                charVec.clear();
-                va.vectorFromEdgeLoad(charVec, *element, eLoad, boundary, tStep, mode);
-            
-                if ( charVec.isNotEmpty() ) {
-                    //element->giveInterpolation()->boundaryEdgeGiveNodes(bNodes, boundary);
-                    bNodes = element->giveBoundaryEdgeNodes(boundary);
-                    if ( element->computeDofTransformationMatrix(R, bNodes, true) ) {
-                        charVec.rotatedWith(R, 't');
-                    }
-                    assembleFlag = true;
-                }
-            } else if ((sLoad = dynamic_cast< SurfaceLoad * >(domain->giveLoad(iload)))) {
-                charVec.clear();
-                va.vectorFromSurfaceLoad(charVec, *element, sLoad, boundary, tStep, mode);
-            
-                if ( charVec.isNotEmpty() ) {
-                    //element->giveInterpolation()->boundaryGiveNodes(bNodes, boundary);
-                    bNodes = element->giveBoundarySurfaceNodes(boundary);
-                    if ( element->computeDofTransformationMatrix(R, bNodes, true) ) {
-                        charVec.rotatedWith(R, 't');
-                    }
-                    assembleFlag = true;
-                }
-            } else {
-                OOFEM_ERROR ("Unsupported element boundary load type");
+            // skip remote elements (see above)
+            if ( element->giveParallelMode() == Element_remote ) {
+                continue;
             }
 
-            if ( assembleFlag ) {
-                // assemble the contribution
-                va.locationFromElementNodes(loc, *element, bNodes, s, & dofids);
-#ifdef _OPENMP
-#pragma omp critical
-#endif
-                {
-                    answer.assemble(charVec, loc);
-                    if ( eNorms ) {
-                        eNorms->assembleSquared(charVec, dofids);
+            if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
+                continue;
+            }
+
+            // obtain form element its body, surface, edge, and point loads
+            const IntArray &list = element->giveBodyLoadList();
+            for ( int iload = 1; iload <= list.giveSize(); iload++ ) { // loop over body loads
+                BodyLoad *bodyLoad;
+                if ( ( bodyLoad = dynamic_cast< BodyLoad * >( domain->giveLoad( list.at(iload) ) ) ) ) {
+                    charVec.clear();
+                    va.vectorFromLoad(charVec, *element, bodyLoad, tStep, mode);
+
+                    if ( charVec.isNotEmpty() ) {
+                        if ( element->giveRotationMatrix(R) ) {
+                            charVec.rotatedWith(R, 't');
+                        }
+
+                        va.locationFromElement(loc, *element, s, & dofids);
+                        localAnswer.assemble(charVec, loc);
+                        if ( localNorms ) {
+                            localNorms->assembleSquared(charVec, dofids);
+                        }
                     }
                 }
-            } // end loop over lement boundary loads
+            } // loop over body load list
         }
 
-    } // end loop over elements
+#ifdef _OPENMP
+ #pragma omp for schedule(runtime) nowait
+#endif
+        for ( int i = 1; i <= nelem; i++ ) {
+            Element *element = domain->giveElement(i);
+
+            // skip remote elements (see above)
+            if ( element->giveParallelMode() == Element_remote ) {
+                continue;
+            }
+
+            if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
+                continue;
+            }
+
+            // obtain from element its boundaryloads (surface+edge)
+            const IntArray &list2 = element->giveBoundaryLoadList();
+
+            for ( int j = 1; j <= list2.giveSize() / 2; j++ ) { // loop over boundary loads
+                int iload = list2.at(j * 2 - 1);
+                int boundary = list2.at(j * 2);
+                SurfaceLoad *sLoad;
+                EdgeLoad *eLoad;
+                bool assembleFlag = false;
+                IntArray bNodes;
+
+                if ( ( eLoad = dynamic_cast< EdgeLoad * >( domain->giveLoad(iload) ) ) ) {
+                    charVec.clear();
+                    va.vectorFromEdgeLoad(charVec, *element, eLoad, boundary, tStep, mode);
+
+                    if ( charVec.isNotEmpty() ) {
+                        bNodes = element->giveBoundaryEdgeNodes(boundary);
+                        if ( element->computeDofTransformationMatrix(R, bNodes, true) ) {
+                            charVec.rotatedWith(R, 't');
+                        }
+                        assembleFlag = true;
+                    }
+                } else if ( ( sLoad = dynamic_cast< SurfaceLoad * >( domain->giveLoad(iload) ) ) ) {
+                    charVec.clear();
+                    va.vectorFromSurfaceLoad(charVec, *element, sLoad, boundary, tStep, mode);
+
+                    if ( charVec.isNotEmpty() ) {
+                        bNodes = element->giveBoundarySurfaceNodes(boundary);
+                        if ( element->computeDofTransformationMatrix(R, bNodes, true) ) {
+                            charVec.rotatedWith(R, 't');
+                        }
+                        assembleFlag = true;
+                    }
+                } else {
+                    OOFEM_ERROR("Unsupported element boundary load type");
+                }
+
+                if ( assembleFlag ) {
+                    // assemble the contribution
+                    va.locationFromElementNodes(loc, *element, bNodes, s, & dofids);
+                    localAnswer.assemble(charVec, loc);
+                    if ( localNorms ) {
+                        localNorms->assembleSquared(charVec, dofids);
+                    }
+                }
+            } // end loop over element boundary loads
+        } // end loop over elements
+    } // end of parallel region
+
+    acc.reduce();
 
     this->timer.pauseTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
 }
@@ -1612,9 +1732,6 @@ void
 EngngModel :: assembleExtrapolatedForces(FloatArray &answer, TimeStep *tStep, CharType type, Domain *domain)
 {
     // Simply assembles contributions from each element in domain
-    IntArray loc;
-    FloatArray charVec, delta_u;
-    FloatMatrix charMatrix, R;
     int nelems = domain->giveNumberOfElements();
     EModelDefaultEquationNumbering dn;
 
@@ -1623,64 +1740,69 @@ EngngModel :: assembleExtrapolatedForces(FloatArray &answer, TimeStep *tStep, Ch
 
     this->timer.resumeTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
 
+    // thread-private copies of answer, summed after the parallel region (see assembleVectorFromElements)
+    ThreadPrivateVector acc(answer, nullptr);
 #ifdef _OPENMP
-//#pragma omp parallel for shared(answer) private(R, charMatrix, charVec, loc, delta_u)
+ #pragma omp parallel num_threads(acc.giveNumberOfThreads())
 #endif
-    for ( int i = 1; i <= nelems; i++ ) {
-        Element *element = domain->giveElement(i);
+    {
+        IntArray loc;
+        FloatArray charVec, delta_u, tmp;
+        FloatMatrix charMatrix, R;
+        FloatArray &localAnswer = acc.local();
 
-        // Skip remote elements (these are used as mirrors of remote elements on other domains
-        // when nonlocal constitutive models are used. Their introduction is necessary to
-        // allow local averaging on domains without fine grain communication between domains).
-        if ( element->giveParallelMode() == Element_remote ) {
-            continue;
-        }
+#ifdef _OPENMP
+ #pragma omp for schedule(runtime) nowait
+#endif
+        for ( int i = 1; i <= nelems; i++ ) {
+            Element *element = domain->giveElement(i);
 
-        if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
-            continue;
-        }
+            // Skip remote elements (these are used as mirrors of remote elements on other domains
+            // when nonlocal constitutive models are used. Their introduction is necessary to
+            // allow local averaging on domains without fine grain communication between domains).
+            if ( element->giveParallelMode() == Element_remote ) {
+                continue;
+            }
+
+            if ( !element->isActivated(tStep) || !this->isElementActivated(element) ) {
+                continue;
+            }
 
             element->giveLocationArray(loc, dn);
 
-        // Take the tangent from the previous step
-        ///@todo This is not perfect. It is probably no good for viscoelastic materials, and possibly other scenarios that are rate dependent
-        ///(tangent will be computed for the previous step, with whatever deltaT it had)
+            // Take the tangent from the previous step
+            ///@todo This is not perfect. It is probably no good for viscoelastic materials, and possibly other scenarios that are rate dependent
+            ///(tangent will be computed for the previous step, with whatever deltaT it had)
 
-        element->giveCharacteristicMatrix(charMatrix, type, tStep);
-        if ( charMatrix.isNotEmpty() ) {
-            ///@note Temporary work-around for active b.c. used in multiscale (it can't support VM_Incremental easily).
-            
+            element->giveCharacteristicMatrix(charMatrix, type, tStep);
+            if ( charMatrix.isNotEmpty() ) {
+                ///@note Temporary work-around for active b.c. used in multiscale (it can't support VM_Incremental easily).
 #if 0
-            element->computeVectorOf(VM_Incremental, tStep, delta_u);
+                element->computeVectorOf(VM_Incremental, tStep, delta_u);
 #else
-            element->computeVectorOf(VM_Total, tStep, delta_u);
-            FloatArray tmp;
+                element->computeVectorOf(VM_Total, tStep, delta_u);
 
-            if ( tStep->isTheFirstStep() ) {
-                tmp = delta_u;
-                tmp.zero();
-            } else {
-                element->computeVectorOf(VM_Total, tStep->givePreviousStep(), tmp);
-            }
+                if ( tStep->isTheFirstStep() ) {
+                    tmp = delta_u;
+                    tmp.zero();
+                } else {
+                    element->computeVectorOf(VM_Total, tStep->givePreviousStep(), tmp);
+                }
 
-            delta_u.subtract(tmp);
+                delta_u.subtract(tmp);
 #endif
 
-            charVec.beProductOf(charMatrix, delta_u);
-            if ( element->giveRotationMatrix(R) ) {
-                charVec.rotatedWith(R, 't');
-            }
+                charVec.beProductOf(charMatrix, delta_u);
+                if ( element->giveRotationMatrix(R) ) {
+                    charVec.rotatedWith(R, 't');
+                }
 
-            ///@todo Deal with element deactivation and reactivation properly.
-#ifdef _OPENMP
-#pragma omp critical
-#endif
-            {
-                answer.assemble(charVec, loc);
+                ///@todo Deal with element deactivation and reactivation properly.
+                localAnswer.assemble(charVec, loc);
             }
         }
     }
-
+    acc.reduce();
 
     this->timer.pauseTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
 }
@@ -1690,9 +1812,6 @@ void
 EngngModel :: assemblePrescribedExtrapolatedForces(FloatArray &answer, TimeStep *tStep, CharType type, Domain *domain)
 {
     // Simply assembles contributions from each element in domain
-    IntArray loc;
-    FloatArray charVec, delta_u;
-    FloatMatrix charMatrix, R;
     int nelems = domain->giveNumberOfElements();
     EModelDefaultEquationNumbering dn;
 
@@ -1701,45 +1820,53 @@ EngngModel :: assemblePrescribedExtrapolatedForces(FloatArray &answer, TimeStep 
 
     this->timer.resumeTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
 
+    // thread-private copies of answer, summed after the parallel region (see assembleVectorFromElements)
+    ThreadPrivateVector acc(answer, nullptr);
 #ifdef _OPENMP
-//#pragma omp parallel for shared(answer) private(R, charMatrix, charVec, loc, delta_u)
+ #pragma omp parallel num_threads(acc.giveNumberOfThreads())
 #endif
-    for ( int i = 1; i <= nelems; i++ ) {
-        Element *element = domain->giveElement(i);
+    {
+        IntArray loc;
+        FloatArray charVec, delta_u;
+        FloatMatrix charMatrix, R;
+        FloatArray &localAnswer = acc.local();
 
-        // Skip remote elements (these are used as mirrors of remote elements on other domains
-        // when nonlocal constitutive models are used. Their introduction is necessary to
-        // allow local averaging on domains without fine grain communication between domains).
-        if ( element->giveParallelMode() == Element_remote ) {
-            continue;
-        }
+#ifdef _OPENMP
+ #pragma omp for schedule(runtime) nowait
+#endif
+        for ( int i = 1; i <= nelems; i++ ) {
+            Element *element = domain->giveElement(i);
 
-        if ( !element->isActivated(tStep) ) {
-            continue;
-        }
-
-        element->giveLocationArray(loc, dn);
-
-        // Take the tangent from the previous step
-        ///@todo This is not perfect. It is probably no good for viscoelastic materials, and possibly other scenarios that are rate dependent
-        ///(tangent will be computed for the previous step, with whatever deltaT it had)
-        element->giveCharacteristicMatrix(charMatrix, type, tStep);
-        element->computeVectorOfPrescribed(VM_Incremental, tStep, delta_u);
-        if ( charMatrix.isNotEmpty() ) {
-            charVec.beProductOf(charMatrix, delta_u);
-            if ( element->giveRotationMatrix(R) ) {
-                charVec.rotatedWith(R, 't');
+            // Skip remote elements (these are used as mirrors of remote elements on other domains
+            // when nonlocal constitutive models are used. Their introduction is necessary to
+            // allow local averaging on domains without fine grain communication between domains).
+            if ( element->giveParallelMode() == Element_remote ) {
+                continue;
             }
 
-            ///@todo Deal with element deactivation and reactivation properly.
-    #ifdef _OPENMP
-    #pragma omp critical
-    #endif
-            {
-                answer.assemble(charVec, loc);
+            if ( !element->isActivated(tStep) ) {
+                continue;
+            }
+
+            element->giveLocationArray(loc, dn);
+
+            // Take the tangent from the previous step
+            ///@todo This is not perfect. It is probably no good for viscoelastic materials, and possibly other scenarios that are rate dependent
+            ///(tangent will be computed for the previous step, with whatever deltaT it had)
+            element->giveCharacteristicMatrix(charMatrix, type, tStep);
+            element->computeVectorOfPrescribed(VM_Incremental, tStep, delta_u);
+            if ( charMatrix.isNotEmpty() ) {
+                charVec.beProductOf(charMatrix, delta_u);
+                if ( element->giveRotationMatrix(R) ) {
+                    charVec.rotatedWith(R, 't');
+                }
+
+                ///@todo Deal with element deactivation and reactivation properly.
+                localAnswer.assemble(charVec, loc);
             }
         }
     }
+    acc.reduce();
 
     this->timer.pauseTimer(EngngModelTimer :: EMTT_NetComputationalStepTimer);
 }
@@ -2123,6 +2250,8 @@ EngngModel :: terminateAnalysis()
     OOFEM_LOG_FORCED("\n\nANALYSIS FINISHED\n\n\n");
     OOFEM_LOG_FORCED("Real time consumed: %03dh:%02dm:%02ds\n", rhrs, rmin, rsec);
     OOFEM_LOG_FORCED("User time consumed: %03dh:%02dm:%02ds\n", uhrs, umin, usec);
+    // report the times of the computational phases (only if compiled with USE_PERF_SCOPES)
+    OOFEM_PERF_REPORT();
     exportModuleManager.terminate();
 }
 
