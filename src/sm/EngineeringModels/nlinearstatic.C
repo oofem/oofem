@@ -329,6 +329,24 @@ TimeStep *NonLinearStatic :: giveNextStep()
     return currentStep.get();
 }
 
+void
+NonLinearStatic :: postInitialize()
+{
+    LinearStatic :: postInitialize();
+
+    // The first step is at t=0 and step n adds dt(n), with deltat or deltatfunction
+    // of the active meta step, see updateAttributes and giveNextStep.
+    this->setMetaStepFinalTimes(0., true, [this](MetaStep &mStep, int n) {
+        auto &ir = mStep.giveAttributesRecord();
+        double dt = 1.0;
+        int dtFunc = 0;
+        IR_GIVE_OPTIONAL_FIELD(ir, dt, _IFT_NonLinearStatic_deltat);
+        IR_GIVE_OPTIONAL_FIELD(ir, dtFunc, _IFT_NonLinearStatic_deltatfunction);
+        return dtFunc ? this->giveDomain(1)->giveFunction(dtFunc)->evaluateAtTime(n) : dt;
+    });
+}
+
+
 Function *
 NonLinearStatic :: giveDtFunction()
 // Returns the load-time function of the receiver.
@@ -397,7 +415,7 @@ NonLinearStatic :: updateLoadVectors(TimeStep *tStep)
 {
     MetaStep *mstep = this->giveMetaStep( tStep->giveMetaStepNumber() );
     double msFinalTime = mstep->giveFinalTime() - this->giveInitialTime();
-    bool isLastMetaStep = (fabs(tStep->giveTargetTime() - msFinalTime) <= 1.e-6 * mstep->giveMinDeltaT());
+    bool isLastMetaStep = ( fabs(tStep->giveTargetTime() - msFinalTime) <= giveTimeTolerance(mstep->giveMinDeltaT()) );
     if ( controlMode == nls_indirectControl ) {
         //if ((tStep->giveNumber() == mstep->giveLastStepNumber()) &&ir->hasField("fixload")) {
         if ( isLastMetaStep ) {
