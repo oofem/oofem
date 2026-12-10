@@ -10,8 +10,13 @@ the regression tests that exercise it.
 Prerequisities
 ----------------
 To build the documentation, you need Sphinx (Python documentation generator,
-https://www.sphinx-doc.org).
-Typically invoke ``pip install -U Sphinx`` to install it on your system.
+https://www.sphinx-doc.org).  Either the distribution package, on Debian and
+Ubuntu ``apt install python3-sphinx``, or ``pip install -U Sphinx``.  Only the
+extensions in ``doc/_ext`` are used, so the packaged Sphinx is enough; built
+and checked with 7.2.6 and with 9.1.1.  Note that recent Debian-based
+distributions mark the system Python as externally managed, so a plain
+``pip install`` there fails and needs either the distribution package or a
+virtual environment.
 
 Building the PDF additionally needs a LaTeX installation; see doc/README for
 the list of packages.

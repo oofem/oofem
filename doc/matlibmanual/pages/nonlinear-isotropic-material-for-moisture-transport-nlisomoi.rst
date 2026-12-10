@@ -57,7 +57,7 @@ where :math:`w_f` [kg/m\ :sup:`3`] is the moisture content at free saturation an
 characterizes the amount of adsorbed water 
 by the moisture ratio :math:`u` [kg/kg]. To obtain the
 moisture content :math:`w`, it is necessary to multiply the moisture ratio
-by the density of the solid phase. In (:eq:`nlisomoisture:hansen`),
+by the density of the solid phase. In :eq:`nlisomoisture:hansen`,
 :math:`u_h` is the maximum hygroscopically
 bound water by adsorption, and :math:`A` and :math:`n` are constants
 obtained by fitting of experimental data.
@@ -100,9 +100,9 @@ Moisture Permeability
   corresponding values of moisture content :math:`perm\_c(h)`. The arrays must be of
   the same size.
 
-The **Bažant-Najjar** permeability function (:math:`permeabilityType=1`) is given by the same formula (:eq:`BNmodel:diffusivity`) as the diffusivity in 
+The **Bažant-Najjar** permeability function (:math:`permeabilityType=1`) is given by the same formula :eq:`BNmodel:diffusivity` as the diffusivity in 
 Section :ref:`sec:BazantNajjarMoistureMat`. All parameters have a similar
-meaning as in (:eq:`BNmodel:diffusivity`) but :math:`c1` is now the
+meaning as in :eq:`BNmodel:diffusivity` but :math:`c1` is now the
 moisture permeability at full saturation [kg/m\ :math:`\cdot`\ s].
 
 The permeability function proposed by **Xi et al.** [Xi]_ (:math:`permeabilityType=2`) reads

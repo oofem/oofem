@@ -224,8 +224,8 @@ overestimates the dilatancy of concrete. Hence, the dilatancy coefficient is usu
    |                    | - :param:`alphaPsi` dilatancy coefficient, equals to :param:`alpha` by default               |
    |                    | - :param:`H` hardening modulus (can be negative in the case of plastic softening), 0 by      |
    |                    |   default                                                                                    |
-   |                    | - :param:`omega_crit` critical damage in damage law (:eq:`damagelawDP`), 0 by default        |
-   |                    | - :param:`a` exponent in damage law (:eq:`damagelawDP`), 0 by default                        |
+   |                    | - :param:`omega_crit` critical damage in damage law :eq:`damagelawDP`, 0 by default          |
+   |                    | - :param:`a` exponent in damage law :eq:`damagelawDP`, 0 by default                          |
    |                    | - :param:`yieldtol` tolerance of the error in the yield criterion, default value 1.e-14      |
    |                    | - :param:`newtonIter` maximum number of iterations in :math:`\lambda` search, default value  |
    |                    |   30                                                                                         |
@@ -340,8 +340,8 @@ The model description and parameters are summarized in :numref:`misesMat_table`.
    |                    | - :param:`htype` hardening type (Optional parameter. Default = 0)                            |
    |                    | - :param:`h_eps` array of plastic strains (Required if htype = 1)                            |
    |                    | - :param:`h(eps)` array of yield stresses (Required if htype = 1)                            |
-   |                    | - :param:`omega_crit` critical damage in damage law (:eq:`damagelawmp`)                      |
-   |                    | - :param:`a` exponent in damage law (:eq:`damagelawmp`)                                      |
+   |                    | - :param:`omega_crit` critical damage in damage law :eq:`damagelawmp`                        |
+   |                    | - :param:`a` exponent in damage law :eq:`damagelawmp`                                        |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Supported modes    | 1dMat, PlaneStrain, 3dMat, 3dMatF                                                            |
    +--------------------+----------------------------------------------------------------------------------------------+
@@ -421,7 +421,7 @@ with homogeneous Neumann boundary condition
 
    \frac{\partial\bar{\kappa}}{\partial n} = 0.
 
-In (:eq:`implicitGradient`), :math:`l` is the length scale parameter and :math:`\nabla` is the Laplace operator.
+In :eq:`implicitGradient`, :math:`l` is the length scale parameter and :math:`\nabla` is the Laplace operator.
 
 The model description and parameters are summarized in :numref:`misesMatNl_table` and :numref:`misesMatGrad_table`. Note that the internal length parameter :param:`r` has the meaning of the radius of interaction :math:`R` for the integral version (and thus has the dimension of length) but for the gradient version it has the meaning of the coefficient :math:`l^2` multiplying the Laplacean in :eq:`implicitGradient`, and thus has the dimension of length squared.
 
@@ -445,7 +445,7 @@ The model description and parameters are summarized in :numref:`misesMatNl_table
    |                    | - :param:`H` hardening modulus                                                               |
    |                    | - :param:`omega_crit` critical damage                                                        |
    |                    | - :param:`a` exponent in damage law                                                          |
-   |                    | - :param:`r` nonlocal interaction radius :math:`R` from eq. (:eq:`alpha0`)                   |
+   |                    | - :param:`r` nonlocal interaction radius :math:`R` from eq. :eq:`alpha0`                     |
    |                    | - :param:`m` over-nonlocal parameter                                                         |
    |                    | - :param:`wft` selects the type of nonlocal weight function (see Section                     |
    |                    |   :ref:`sec:nidm`): ; 1 - default, quartic spline (bell-shaped function with bounded         |
@@ -481,7 +481,7 @@ The model description and parameters are summarized in :numref:`misesMatNl_table
    |                    | - :param:`omega_crit` critical damage                                                        |
    |                    | - :param:`a` exponent in damage law                                                          |
    |                    | - :param:`r` internal length scale parameter :math:`l^2` from eq.                            |
-   |                    |   (:eq:`implicitGradient`)                                                                   |
+   |                    |   :eq:`implicitGradient`                                                                     |
    |                    | - :param:`m` over-nonlocal parameter                                                         |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Supported modes    | 1dMat, PlaneStrain, 3dMat                                                                    |
@@ -556,7 +556,7 @@ The approximate solution of Helmholtz equation :math:`(``\ implicitGradient``)` 
    |                    |   plasthardtype=1)                                                                           |
    |                    | - :param:`yieldtol` relative tolerance in the yield condition                                |
    |                    | - :param:`gf` dissipation per unit volume                                                    |
-   |                    | - :param:`a` exponent in damage law (:eq:`damagelawmp`)                                      |
+   |                    | - :param:`a` exponent in damage law :eq:`damagelawmp`                                        |
    +--------------------+----------------------------------------------------------------------------------------------+
    | Supported modes    | PlaneStress                                                                                  |
    +--------------------+----------------------------------------------------------------------------------------------+
@@ -584,9 +584,9 @@ The approximate solution of Helmholtz equation :math:`(``\ implicitGradient``)` 
    |                    | - :param:`delSigY` final increment of yield stress (default value 0.)                        |
    |                    | - :param:`yieldtol` relative tolerance in the yield condition                                |
    |                    | - :param:`gf` dissipation per unit volume                                                    |
-   |                    | - :param:`a` exponent in damage law (:eq:`damagelawmp`)                                      |
+   |                    | - :param:`a` exponent in damage law :eq:`damagelawmp`                                        |
    |                    | - :param:`r` internal length scale parameter :math:`l^2` from eq.                            |
-   |                    |   (:eq:`implicitGradient`)                                                                   |
+   |                    |   :eq:`implicitGradient`                                                                     |
    |                    | - :param:`m` over-nonlocal parameter (default value 1.)                                      |
    |                    | - :param:`wft` selects the type of nonlocal weight function (see Section                     |
    |                    |   :ref:`sec:nidm`): ; 1 - default, quartic spline (bell-shaped function with bounded         |
@@ -624,8 +624,8 @@ The approximate solution of Helmholtz equation :math:`(``\ implicitGradient``)` 
    |                    | - :param:`delSigY` final increment of yield stress (default value 0.)                        |
    |                    | - :param:`yieldtol` relative tolerance in the yield condition                                |
    |                    | - :param:`gf` dissipation per unit volume                                                    |
-   |                    | - :param:`a` exponent in damage law (:eq:`damagelawmp`)                                      |
-   |                    | - :param:`r` internal length scale parameter :math:`l` from eq. (:eq:`implicitGradient`)     |
+   |                    | - :param:`a` exponent in damage law :eq:`damagelawmp`                                        |
+   |                    | - :param:`r` internal length scale parameter :math:`l` from eq. :eq:`implicitGradient`       |
    |                    | - :param:`m` over-nonlocal parameter (default value 2.)                                      |
    |                    | - :param:`negligible_damage` optional parameter (default value 0.)                           |
    +--------------------+----------------------------------------------------------------------------------------------+
@@ -773,7 +773,7 @@ The tension and Coulomb friction modes are coupled with isotropic softening. Thi
 
    \dot\kappa_1=\lambda_1+\frac{G^I_f}{G^{II}_f}\frac{c_0}{f_{t0}}\lambda_2;\ \ \dot\kappa_2=\frac{G^{II}_f}{G^I_f}\frac{f_{t0}}{c_0}\lambda_1+\lambda_2
 
-This follows from (:eq:`ft`) and (:eq:`c`). However, in the corner region, when both yield surfaces are activated, such approach will lead to a non-acceptable penalty. For this reason a quadratic combination is assumed
+This follows from :eq:`ft` and :eq:`c`. However, in the corner region, when both yield surfaces are activated, such approach will lead to a non-acceptable penalty. For this reason a quadratic combination is assumed
 
 .. math::
 
@@ -799,7 +799,7 @@ where :math:`C_{nn},\ C_{ss}` and :math:`C_n` are material model parameters and 
    \bar{\sigma}_2(\kappa_3) &= \bar{\sigma}_p+(\bar{\sigma}_m-\bar{\sigma}_p)\left(\frac{\kappa_3-\kappa_p}{\kappa_m-\kappa_p}\right)^2;\;\;\kappa_3\in(\kappa_p, \kappa_m)\\
    \bar{\sigma}_3(\kappa_3) &= \bar{\sigma}_r+(\bar{\sigma}_m-\bar{\sigma}_r)\exp\left(m\frac{\kappa_3-\kappa_m}{\bar{\sigma}_m-\bar{\sigma}_r}\right);\;\;\kappa_3\in(\kappa_m, \infty)
 
-with :math:`m=2(\bar{\sigma}_m-\bar{\sigma}_p)/(\kappa_m-\kappa_p)`. The hardening/softening law (:eq:`hs3`) is shown in fig.(:numref:`hs3fig`). Note that the curved diagram is a :math:`C^1` continuous :math:`\sigma-\kappa_3` relation. The energy under the load-displacement diagram can be related to a “compressive fracture energy”.
+with :math:`m=2(\bar{\sigma}_m-\bar{\sigma}_p)/(\kappa_m-\kappa_p)`. The hardening/softening law :eq:`hs3` is shown in fig.(:numref:`hs3fig`). Note that the curved diagram is a :math:`C^1` continuous :math:`\sigma-\kappa_3` relation. The energy under the load-displacement diagram can be related to a “compressive fracture energy”.
 
 The original hardening law (:eq:`hs3`.1) exhibits indefinite slope for :math:`\kappa_3=0`, which can cause the problems with numerical implementation. This has been overcomed by replacing this hardening law with parabolic equation given by
 
