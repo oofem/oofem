@@ -111,6 +111,7 @@ class PressureLhsAssembler : public MatrixAssembler
 public:
     void matrixFromElement(FloatMatrix &mat, Element &element, TimeStep *tStep) const override;
     void locationFromElement(IntArray &loc, Element &element, const UnknownNumberingScheme &s, IntArray *dofIds = nullptr) const override;
+    const IntArray *cachedLocationFromElement(Element &, const UnknownNumberingScheme &, const IntArray ** = nullptr) const override { return nullptr; }
 };
 
 

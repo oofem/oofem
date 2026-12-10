@@ -401,7 +401,7 @@ namespace oofem {
         void evaluate_lin (FloatMatrix& answer, MPElement& e, GaussPoint* gp, TimeStep* tstep) const override {
             FloatMatrix D, B, DB;
             e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, this->lhsmatmode, gp, tstep);
-            this->grad(B, this->field, this->field->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+            this->grad(B, this->field, this->field->interpolation, e, gp, gp->giveMaterialMode());
             DB.beProductOf(D, B);
             //answer.plusProductSymmUpper(B, DB, 1.0);
             answer.beTProductOf(B,DB);
@@ -410,7 +410,7 @@ namespace oofem {
         void evaluate_lin_add (FloatMatrix& answer, double factor, MPElement& e, GaussPoint* gp, TimeStep* tstep) const override {
             FloatMatrix D, B, DB;
             e.giveCrossSection()->giveMaterial(gp)->giveCharacteristicMatrix(D, this->lhsmatmode, gp, tstep);
-            this->grad(B, this->field, this->field->interpolation, e, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+            this->grad(B, this->field, this->field->interpolation, e, gp, gp->giveMaterialMode());
             DB.beProductOf(D, B);
             if ( this->isSymmetric(e) ) {
                 answer.plusProductSymmUpper(B, DB, factor);
@@ -433,7 +433,7 @@ namespace oofem {
             FloatMatrix B;
             // The generalized state was pushed to the material before this sweep, so the response
             // is a cache read; only the operator matrix is still needed here.
-            this->grad(B, this->field, this->field->interpolation, cell, gp->giveNaturalCoordinates(), gp->giveMaterialMode());
+            this->grad(B, this->field, this->field->interpolation, cell, gp, gp->giveMaterialMode());
             cell.giveCrossSection()->giveMaterial(gp)->giveCharacteristicVector(sig, this->rhsmatmode, gp, tstep);
             answer.beTProductOf(B, sig);
         }
@@ -461,13 +461,12 @@ namespace oofem {
          * @param cell 
          * @param coords 
          */
-        void grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const MPElement& cell, const FloatArray& coords, const MaterialMode mmode) const  {
-            FloatMatrix dn, dndx, jacobianMatrix, inv;
+        void grad(FloatMatrix& answer, const Variable *v, const FEInterpolation* interpol, const MPElement& cell, GaussPoint* gp, const MaterialMode mmode) const  {
             int nnodes = interpol->giveNumberOfNodes(cell.giveGeometryType());
             int ndofs = v->size;
-            // evaluate matrix of derivatives, the member at i,j position contains value of dNi/dxj
-
-            MPElement::evaldNdx(dndx, interpol, cell, coords);
+            // matrix of derivatives, the member at i,j position contains value of dNi/dxj (kept per thread, see
+            // MPElement::evaldNdx)
+            const FloatMatrix &dndx = cell.evaldNdx(interpol, gp);
             // use cell geometry interpolation to evaluate jacobian 
             // @TODO would be better if this is handled by interpolation class internally by passing geometry interpolation somhow (part of FEIElementGeometryWrapper?)
             //interpol->evaldNdxi(dn, coords, FEIElementGeometryWrapper(&cell));

@@ -111,6 +111,16 @@ if (USE_SM)
         # without PETSc do not discover solvers and matrix types they lack.
         oofem_regression_ctest(sm/petsc "sm")
     endif()
+    # likewise the inputs of the optional linear solvers (benchmark cubes checked against skyline)
+    if (USE_ONEAPI OR USE_INTEL_MKL_PARDISO)
+        oofem_regression_ctest(sm/pardiso "sm")
+    endif()
+    if (USE_MUMPS)
+        oofem_regression_ctest(sm/mumps "sm")
+    endif()
+    if (USE_AMGCL)
+        oofem_regression_ctest(sm/amgcl "sm")
+    endif()
 
 
     if (NOT WIN32)
@@ -185,6 +195,13 @@ if (USE_MPM)
     # expected to succeed but to emit a diagnostic, which the suite's -Werror would otherwise
     # promote to a failure. Both are registered separately, below.
     oofem_regression_ctest(mpm "mpm" EXCLUDE mpms_err_dualto.in mpms_warn_dofquantity.in)
+    # the optional direct solvers on an unsymmetric (thermo-mechanical) matrix
+    if (USE_ONEAPI OR USE_INTEL_MKL_PARDISO)
+        oofem_regression_ctest(mpm/pardiso "mpm")
+    endif()
+    if (USE_MUMPS)
+        oofem_regression_ctest(mpm/mumps "mpm")
+    endif()
 
     # Run through a pipe: the solver reports the error by throwing, which reaches ctest as a
     # crashed subprocess and would be judged a failure before PASS_REGULAR_EXPRESSION is consulted.
@@ -232,6 +249,37 @@ else ()
     add_custom_target (tests      COMMAND ${CMAKE_CTEST_COMMAND} "-j${N}" "-R" "^test")
     add_custom_target (partests   COMMAND ${CMAKE_CTEST_COMMAND} "-R" "^partest")
     add_custom_target (benchmarks COMMAND ${CMAKE_CTEST_COMMAND} "-j${N}" "-R" "^benchmark")
+endif ()
+
+# Performance benchmarks (tools/bench, see tools/bench/README.md)
+if (BUILD_PERF_BENCH AND Python3_Interpreter_FOUND)
+    set (bench_dir "${oofem_SOURCE_DIR}/tools/bench")
+    set (bench_work "${CMAKE_BINARY_DIR}/bench")
+    # Smoke tests: small cubes solved with 1 and 2 threads; the scripts must work and the results
+    # of both thread counts must agree (different summation order -> small differences allowed)
+    set (bench_elems "")
+    if (USE_SM)
+        list (APPEND bench_elems lspace ltrspace)
+    endif ()
+    if (USE_MPM)
+        list (APPEND bench_elems tmbrick11)
+    endif ()
+    foreach (elem ${bench_elems})
+        set (case "${elem}_n4_skyline_mnr")
+        add_test (NAME "tools/bench/${elem}"
+                  WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+                  COMMAND bash -c "rm -rf ${bench_work}/smoke/${case} && ${Python3_EXECUTABLE} -I ${bench_dir}/run_bench.py --oofem $<TARGET_FILE:oofem> --elem ${elem} --n 4 --threads 1 2 --repeat 1 --workdir ${bench_work}/smoke -o ${bench_work}/smoke/records.jsonl && ${Python3_EXECUTABLE} -I ${bench_dir}/compare.py results ${bench_work}/smoke/${case}/results_t1_r0.jsonl ${bench_work}/smoke/${case}/results_t2_r0.jsonl --rtol 1e-10")
+        set_tests_properties ("tools/bench/${elem}" PROPERTIES LABELS "perf")
+    endforeach ()
+    # Baseline grid (long running): cmake --build . --target bench
+    # Sizes are limited by the default skyline solver (memory and factorization time grow fast).
+    add_custom_target (bench
+        COMMAND ${Python3_EXECUTABLE} -I ${bench_dir}/run_bench.py --oofem $<TARGET_FILE:oofem>
+                --elem ${bench_elems} --n 8 12 16 --threads 1 4 8 --repeat 3
+                --workdir ${bench_work}/grid -o ${bench_work}/records.jsonl
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+        DEPENDS oofem
+        USES_TERMINAL)
 endif ()
 endif(USE_OOFEM_EXE)
 

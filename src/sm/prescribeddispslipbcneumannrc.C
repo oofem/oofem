@@ -50,8 +50,31 @@
 #include "crosssection.h"
 #include "Elements/structuralelement.h"
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
 
 namespace oofem {
+namespace {
+/**
+ * Holds the lock guarding the writes into the matrix (if any) for its lifetime: active boundary
+ * conditions are assembled in parallel, one per thread.
+ */
+struct AssemblyLockGuard {
+    void *lock;
+    AssemblyLockGuard(void *l) : lock(l) {
+#ifdef _OPENMP
+        if ( lock ) omp_set_lock(static_cast< omp_lock_t * >( lock ) );
+#endif
+    }
+    ~AssemblyLockGuard() {
+#ifdef _OPENMP
+        if ( lock ) omp_unset_lock(static_cast< omp_lock_t * >( lock ) );
+#endif
+    }
+};
+} // end anonymous namespace
 REGISTER_BoundaryCondition(PrescribedDispSlipBCNeumannRC);
 
 PrescribedDispSlipBCNeumannRC :: PrescribedDispSlipBCNeumannRC(int n, Domain *d) :
@@ -172,20 +195,20 @@ void PrescribedDispSlipBCNeumannRC :: assembleVector(FloatArray &answer, TimeSte
                                                      void* lock)
 {
     if ( dispGradON ) {
-        this->assembleVectorStress( answer, tStep, type, mode, s, eNorm );
+        this->assembleVectorStress( answer, tStep, type, mode, s, eNorm, lock );
     }
 
     if ( slipON ) {
-        this->assembleVectorBStress(answer, tStep, type, mode, s);
+        this->assembleVectorBStress(answer, tStep, type, mode, s, lock);
     }
 
     if ( slipGradON ) {
-        this->assembleVectorRStress( answer, tStep, type, mode, s);
+        this->assembleVectorRStress( answer, tStep, type, mode, s, lock);
     }
 }
 
 
-void PrescribedDispSlipBCNeumannRC::assembleVectorStress( FloatArray &answer, TimeStep *tStep, CharType type, ValueModeType mode, const UnknownNumberingScheme &s, FloatArray *eNorm )
+void PrescribedDispSlipBCNeumannRC::assembleVectorStress( FloatArray &answer, TimeStep *tStep, CharType type, ValueModeType mode, const UnknownNumberingScheme &s, FloatArray *eNorm, void *lock )
 {
     IntArray sigma_loc;  // For the displacements and stress respectively
     mpSigmaHom->giveLocationArray(mSigmaIds, sigma_loc, s);
@@ -200,7 +223,10 @@ void PrescribedDispSlipBCNeumannRC::assembleVectorStress( FloatArray &answer, Ti
         double loadLevel = this->giveTimeFunction()->evaluateAtTime(tStep->giveTargetTime());
         stressLoad.beScaled(-rve_size*loadLevel, dispGrad);
 
-        answer.assemble(stressLoad, sigma_loc);
+        {
+            AssemblyLockGuard guard(lock);
+            answer.assemble(stressLoad, sigma_loc);
+        }
     } else if ( type == InternalForcesVector ) {
         FloatMatrix Ke;
         FloatArray fe_v, fe_s;
@@ -232,18 +258,21 @@ void PrescribedDispSlipBCNeumannRC::assembleVectorStress( FloatArray &answer, Ti
             fe_v.negated();
             fe_s.negated();
 
-            answer.assemble(fe_s, loc); // Contributions to delta_v equations
-            answer.assemble(fe_v, sigma_loc); // Contribution to delta_s_i equations
-            if ( eNorm != NULL ) {
-                eNorm->assembleSquared(fe_s, masterDofIDs);
-                eNorm->assembleSquared(fe_v, sigmaMasterDofIDs);
+            {
+                AssemblyLockGuard guard(lock);
+                answer.assemble(fe_s, loc); // Contributions to delta_v equations
+                answer.assemble(fe_v, sigma_loc); // Contribution to delta_s_i equations
+                if ( eNorm != NULL ) {
+                    eNorm->assembleSquared(fe_s, masterDofIDs);
+                    eNorm->assembleSquared(fe_v, sigmaMasterDofIDs);
+                }
             }
         }
     }
 }
 
 
-void PrescribedDispSlipBCNeumannRC::assembleVectorBStress( FloatArray &answer, TimeStep *tStep, CharType type, ValueModeType mode, const UnknownNumberingScheme &s )
+void PrescribedDispSlipBCNeumannRC::assembleVectorBStress( FloatArray &answer, TimeStep *tStep, CharType type, ValueModeType mode, const UnknownNumberingScheme &s, void *lock )
 {
     IntArray tau_loc;
     lmTauHom->giveLocationArray(lmTauIds, tau_loc, s);
@@ -257,7 +286,10 @@ void PrescribedDispSlipBCNeumannRC::assembleVectorBStress( FloatArray &answer, T
         double loadLevel = this->giveTimeFunction()->evaluateAtTime(tStep->giveTargetTime());
         bStressLoad.beScaled(loadLevel, slipVec);
 
-        answer.assemble(bStressLoad, tau_loc);
+        {
+            AssemblyLockGuard guard(lock);
+            answer.assemble(bStressLoad, tau_loc);
+        }
     } else if ( type == InternalForcesVector ) {
         FloatMatrix Ktau, Ktau_el;
         FloatArray fe_tau, fe_u;
@@ -302,8 +334,11 @@ void PrescribedDispSlipBCNeumannRC::assembleVectorBStress( FloatArray &answer, T
                 fe_tau.beProductOf(Ktau, u_s);
 
                 //Assemble
-                answer.assemble(fe_u, loc_s);
-                answer.assemble(fe_tau, tau_loc);
+                {
+                    AssemblyLockGuard guard(lock);
+                    answer.assemble(fe_u, loc_s);
+                    answer.assemble(fe_tau, tau_loc);
+                }
             }
         }
         Ktau.clear();
@@ -336,14 +371,17 @@ void PrescribedDispSlipBCNeumannRC::assembleVectorBStress( FloatArray &answer, T
             fe_tau.negated();
 
             //Assemble
-            answer.assemble(fe_u, loc_c);
-            answer.assemble(fe_tau, tau_loc);
+            {
+                AssemblyLockGuard guard(lock);
+                answer.assemble(fe_u, loc_c);
+                answer.assemble(fe_tau, tau_loc);
+            }
         }
     }
 }
 
 
-void PrescribedDispSlipBCNeumannRC::assembleVectorRStress( FloatArray &answer, TimeStep *tStep, CharType type, ValueModeType mode, const UnknownNumberingScheme &s )
+void PrescribedDispSlipBCNeumannRC::assembleVectorRStress( FloatArray &answer, TimeStep *tStep, CharType type, ValueModeType mode, const UnknownNumberingScheme &s, void *lock )
 {
     IntArray sigmaS_loc;
     lmSigmaSHom->giveLocationArray(lmSigmaSIds, sigmaS_loc, s);
@@ -358,7 +396,10 @@ void PrescribedDispSlipBCNeumannRC::assembleVectorRStress( FloatArray &answer, T
         double loadLevel = this->giveTimeFunction()->evaluateAtTime(tStep->giveTargetTime());
         rStressLoad.beScaled(loadLevel, slipGrad);
 
-        answer.assemble(rStressLoad, sigmaS_loc);
+        {
+            AssemblyLockGuard guard(lock);
+            answer.assemble(rStressLoad, sigmaS_loc);
+        }
     } else if ( type == InternalForcesVector ) {
         FloatMatrix Ksig, Ksig_el;
         FloatArray fe_sig, fe_u;
@@ -404,8 +445,11 @@ void PrescribedDispSlipBCNeumannRC::assembleVectorRStress( FloatArray &answer, T
                 fe_sig.beProductOf(Ksig, u_s);
 
                 //Assemble
-                answer.assemble(fe_u, loc_s);
-                answer.assemble(fe_sig, sigmaS_loc);
+                {
+                    AssemblyLockGuard guard(lock);
+                    answer.assemble(fe_u, loc_s);
+                    answer.assemble(fe_sig, sigmaS_loc);
+                }
             }
         }
 
@@ -441,8 +485,11 @@ void PrescribedDispSlipBCNeumannRC::assembleVectorRStress( FloatArray &answer, T
             fe_sig.negated();
 
             //Assemble
-            answer.assemble(fe_u, loc_c);
-            answer.assemble(fe_sig, sigmaS_loc);
+            {
+                AssemblyLockGuard guard(lock);
+                answer.assemble(fe_u, loc_c);
+                answer.assemble(fe_sig, sigmaS_loc);
+            }
         }
     }
 }
@@ -456,15 +503,15 @@ void PrescribedDispSlipBCNeumannRC :: assemble(SparseMtrx &answer, TimeStep *tSt
 {
     if ( type == TangentStiffnessMatrix || type == SecantStiffnessMatrix || type == ElasticStiffnessMatrix ) {
         if ( dispGradON ) {
-            this->assembleOnStress(answer, r_s, c_s, scale );
+            this->assembleOnStress(answer, r_s, c_s, scale, lock);
         }
 
         if ( slipON ) {
-            this->assembleOnTransferStress(answer, r_s, c_s, scale);
+            this->assembleOnTransferStress(answer, r_s, c_s, scale, lock);
         }
 
         if ( slipGradON ) {
-            this->assembleOnReinfStress(answer, r_s, c_s, scale);
+            this->assembleOnReinfStress(answer, r_s, c_s, scale, lock);
         }
     } else   {
         OOFEM_LOG_DEBUG("Skipping assembly in PrescribedDispSlipBCNeumann::assemble().");
@@ -906,7 +953,7 @@ void PrescribedDispSlipBCNeumannRC::integrateTangentRStressConcrete( FloatMatrix
 }
 
 
-void PrescribedDispSlipBCNeumannRC::assembleOnStress( SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale )
+void PrescribedDispSlipBCNeumannRC::assembleOnStress( SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale, void *lock )
 {
     FloatMatrix Ke, KeT;
     IntArray loc_r, loc_c, sigma_loc_r, sigma_loc_c;
@@ -931,13 +978,16 @@ void PrescribedDispSlipBCNeumannRC::assembleOnStress( SparseMtrx &answer, const 
         Ke.times(scale);
         KeT.beTranspositionOf(Ke);
 
-        answer.assemble(sigma_loc_r, loc_c, Ke); // Contribution to delta_s_i equations
-        answer.assemble(loc_r, sigma_loc_c, KeT); // Contributions to delta_v equations
+        {
+            AssemblyLockGuard guard(lock);
+            answer.assemble(sigma_loc_r, loc_c, Ke); // Contribution to delta_s_i equations
+            answer.assemble(loc_r, sigma_loc_c, KeT); // Contributions to delta_v equations
+        }
     }
 }
 
 
-void PrescribedDispSlipBCNeumannRC::assembleOnTransferStress( SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale )
+void PrescribedDispSlipBCNeumannRC::assembleOnTransferStress( SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale, void *lock )
 {
     FloatMatrix Ke, KeT;
     FloatMatrix Ktau;
@@ -966,8 +1016,11 @@ void PrescribedDispSlipBCNeumannRC::assembleOnTransferStress( SparseMtrx &answer
             Ke.times(1/gammaBoxInt);
             KeT.beTranspositionOf(Ke);
 
-            answer.assemble(tau_loc_r, loc_c, Ke);
-            answer.assemble(loc_r, tau_loc_c, KeT);
+            {
+                AssemblyLockGuard guard(lock);
+                answer.assemble(tau_loc_r, loc_c, Ke);
+                answer.assemble(loc_r, tau_loc_c, KeT);
+            }
         }
     }
 
@@ -990,13 +1043,16 @@ void PrescribedDispSlipBCNeumannRC::assembleOnTransferStress( SparseMtrx &answer
         Ke.negated();
         KeT.beTranspositionOf(Ke);
 
-        answer.assemble(tau_loc_r, loc_c, Ke);
-        answer.assemble(loc_r, tau_loc_c, KeT);
+        {
+            AssemblyLockGuard guard(lock);
+            answer.assemble(tau_loc_r, loc_c, Ke);
+            answer.assemble(loc_r, tau_loc_c, KeT);
+        }
     }
 }
 
 
-void PrescribedDispSlipBCNeumannRC::assembleOnReinfStress( SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale )
+void PrescribedDispSlipBCNeumannRC::assembleOnReinfStress( SparseMtrx &answer, const UnknownNumberingScheme &r_s, const UnknownNumberingScheme &c_s, double scale, void *lock )
 {
     FloatMatrix Ke, KeT;
     FloatMatrix Ksig;
@@ -1026,8 +1082,11 @@ void PrescribedDispSlipBCNeumannRC::assembleOnReinfStress( SparseMtrx &answer, c
             Ke.times(1/gammaBoxInt);
             KeT.beTranspositionOf(Ke);
 
-            answer.assemble(sigmaS_loc_r, loc_c, Ke);
-            answer.assemble(loc_r, sigmaS_loc_c, KeT);
+            {
+                AssemblyLockGuard guard(lock);
+                answer.assemble(sigmaS_loc_r, loc_c, Ke);
+                answer.assemble(loc_r, sigmaS_loc_c, KeT);
+            }
         }
     }
 
@@ -1053,8 +1112,11 @@ void PrescribedDispSlipBCNeumannRC::assembleOnReinfStress( SparseMtrx &answer, c
         Ke.negated();
         KeT.beTranspositionOf(Ke);
 
-        answer.assemble(sigmaS_loc_r, loc_c, Ke);
-        answer.assemble(loc_r, sigmaS_loc_c, KeT);
+        {
+            AssemblyLockGuard guard(lock);
+            answer.assemble(sigmaS_loc_r, loc_c, Ke);
+            answer.assemble(loc_r, sigmaS_loc_c, KeT);
+        }
     }
 }
 

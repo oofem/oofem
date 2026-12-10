@@ -110,6 +110,7 @@ int MasterDof :: askNewEquationNumber(TimeStep *tStep)
 // equation number of the most recently numbered degree of freedom.
 {
     EngngModel *model = dofManager->giveDomain()->giveEngngModel();
+    bumpNumberingEpoch(); // cached element location arrays refer to the previous number
 
     if ( dofManager->giveParallelMode() == DofManager_null ) {
         equationNumber = 0;
@@ -148,9 +149,11 @@ double MasterDof :: giveUnknown(ValueModeType mode, TimeStep *tStep)
         return 0.0;
     }
 
-    if ( (! dofManager->giveDomain()->giveEngngModel()->newDofHandling() ) && (mode!=VM_Residual)) {
+    EngngModel *em = dofManager->giveDomain()->giveEngngModel();
+    bool classic = ( !em->newDofHandling() ) && ( mode != VM_Residual );
+    if ( classic ) {
         // first try if IC apply
-        if ( tStep->giveNumber() == dofManager->giveDomain()->giveEngngModel()->giveNumberOfTimeStepWhenIcApply() ) { // step when Ic apply
+        if ( tStep->giveNumber() == em->giveNumberOfTimeStepWhenIcApply() ) { // step when Ic apply
             if ( this->hasIcOn(mode) ) {
                 FloatArray c = this->dofManager->giveCoordinates();
                 return this->giveIc()->give(mode, c);
@@ -160,31 +163,22 @@ double MasterDof :: giveUnknown(ValueModeType mode, TimeStep *tStep)
                 return 0.;
             }
         }
-
-        //  if ( dofManager->giveDomain()->giveEngngModel()->requiresUnknownsDictionaryUpdate() ) {
-        // if this feature is active, engng model must ensure
-        // valid data in unknowns dictionary
-        // the e-model must ensure that bc and ic values are correctly set in unknowns dictionaries
-        // they could not be obtained from bc (which are typically incremental)
-        // directly since dictionaries keep the history.
-
-        //    return ( dofManager->giveDomain()->giveEngngModel()->
-        //         giveUnknownComponent(mode, tStep, dofManager->giveDomain(), this) );
-
-        //         int hash = dofManager->giveDomain()->giveEngngModel()->giveUnknownDictHashIndx(mode, tStep);
-        //         if ( unknowns->includes(hash) ) {
-        //             return unknowns->at(hash);
-        //         } else {
-        //             OOFEM_ERROR(Dof unknowns dictionary does not contain unknown of value mode (%s)", __ValueModeTypeToString(mode));
-        //         }
-        //  }
-
-        if ( !dofManager->giveDomain()->giveEngngModel()->requiresUnknownsDictionaryUpdate() && this->hasBc(tStep) ) {
-            return this->giveBcValue(mode, tStep);
-        }
     }
-    return ( dofManager->giveDomain()->giveEngngModel()->
-            giveUnknownComponent(mode, tStep, dofManager->giveDomain(), this) );
+    return this->giveUnknownNoIc(mode, tStep, em, classic, classic && em->requiresUnknownsDictionaryUpdate());
+}
+
+
+double MasterDof :: giveUnknownNoIc(ValueModeType mode, TimeStep *tStep, EngngModel *em, bool classic, bool dictionary)
+{
+    if ( dofManager->giveParallelMode() == DofManager_null ) {
+        return 0.0;
+    }
+    // if the unknowns dictionary is updated, the engineering model ensures valid data in it (the bc and ic
+    // values included: they could not be obtained from the bc, which are typically incremental)
+    if ( classic && !dictionary && this->hasBc(tStep) ) {
+        return this->giveBcValue(mode, tStep);
+    }
+    return em->giveUnknownComponent(mode, tStep, dofManager->giveDomain(), this);
 }
 
 double MasterDof :: giveUnknown(PrimaryField &field, ValueModeType mode, TimeStep *tStep)
@@ -340,6 +334,7 @@ void MasterDof :: restoreContext(DataStream &stream, ContextMode mode)
     if ( !stream.read(equationNumber) ) {
         THROW_CIOERR(CIO_IOERR);
     }
+    bumpNumberingEpoch(); // cached element location arrays may refer to the previous number
 
     if ( ( mode & CM_UnknownDictState ) || ( dofManager->giveDomain()->giveEngngModel()->requiresUnknownsDictionaryUpdate() ) ) {
         unknowns.restoreContext(stream);

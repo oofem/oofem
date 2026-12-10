@@ -58,7 +58,7 @@ class TMBTSigTerm : public BTSigTerm {
      * @param coords 
      */
     void evaluate (FloatArray&, MPElement& cell, GaussPoint* gp, TimeStep* tstep) const override;    
-    void computeTMgeneralizedStrain (FloatArray& answer, FloatMatrix&B, MPElement& cell, const FloatArray& lcoords, MaterialMode mmode, TimeStep* tstep) const;
+    void computeTMgeneralizedStrain (FloatArray& answer, FloatMatrix&B, MPElement& cell, GaussPoint* gp, MaterialMode mmode, TimeStep* tstep) const;
 };
 /**
  * @brief momentum balance term (lhs only) (\int (\partial N)^T D (-\alpha\Pi))

@@ -1,0 +1,132 @@
+cube_tmbrick11_pardiso.out
+Benchmark cube tmbrick11 N=3 (coupled thermo-mechanics, unsymmetric): solver pardiso (lstype 6) with CompCol; reference values from the same cube solved by skyline (tools/bench/gen_cube.py)
+mpmnonstationaryproblem nsteps 3 deltat 1.0 alpha 1.0 ptype "tm" rtolv 1e-06 maxiter 1000 lstype 6 smtype 2 nmodules 1
+errorcheck
+domain HeatTransfer
+OutputManager tstep_all dofman_output {64} element_output {1}
+ndofman 64 nelem 27 ncrosssect 1 nmat 1 nbc 4 nic 1 nltf 2 nset 6
+node 1 coords 3 0 0 0 ic 1 1
+node 2 coords 3 33.33333333 0 0 ic 1 1
+node 3 coords 3 66.66666667 0 0 ic 1 1
+node 4 coords 3 100 0 0 ic 1 1
+node 5 coords 3 0 33.33333333 0 ic 1 1
+node 6 coords 3 33.33333333 33.33333333 0 ic 1 1
+node 7 coords 3 66.66666667 33.33333333 0 ic 1 1
+node 8 coords 3 100 33.33333333 0 ic 1 1
+node 9 coords 3 0 66.66666667 0 ic 1 1
+node 10 coords 3 33.33333333 66.66666667 0 ic 1 1
+node 11 coords 3 66.66666667 66.66666667 0 ic 1 1
+node 12 coords 3 100 66.66666667 0 ic 1 1
+node 13 coords 3 0 100 0 ic 1 1
+node 14 coords 3 33.33333333 100 0 ic 1 1
+node 15 coords 3 66.66666667 100 0 ic 1 1
+node 16 coords 3 100 100 0 ic 1 1
+node 17 coords 3 0 0 33.33333333 ic 1 1
+node 18 coords 3 33.33333333 0 33.33333333 ic 1 1
+node 19 coords 3 66.66666667 0 33.33333333 ic 1 1
+node 20 coords 3 100 0 33.33333333 ic 1 1
+node 21 coords 3 0 33.33333333 33.33333333 ic 1 1
+node 22 coords 3 33.33333333 33.33333333 33.33333333 ic 1 1
+node 23 coords 3 66.66666667 33.33333333 33.33333333 ic 1 1
+node 24 coords 3 100 33.33333333 33.33333333 ic 1 1
+node 25 coords 3 0 66.66666667 33.33333333 ic 1 1
+node 26 coords 3 33.33333333 66.66666667 33.33333333 ic 1 1
+node 27 coords 3 66.66666667 66.66666667 33.33333333 ic 1 1
+node 28 coords 3 100 66.66666667 33.33333333 ic 1 1
+node 29 coords 3 0 100 33.33333333 ic 1 1
+node 30 coords 3 33.33333333 100 33.33333333 ic 1 1
+node 31 coords 3 66.66666667 100 33.33333333 ic 1 1
+node 32 coords 3 100 100 33.33333333 ic 1 1
+node 33 coords 3 0 0 66.66666667 ic 1 1
+node 34 coords 3 33.33333333 0 66.66666667 ic 1 1
+node 35 coords 3 66.66666667 0 66.66666667 ic 1 1
+node 36 coords 3 100 0 66.66666667 ic 1 1
+node 37 coords 3 0 33.33333333 66.66666667 ic 1 1
+node 38 coords 3 33.33333333 33.33333333 66.66666667 ic 1 1
+node 39 coords 3 66.66666667 33.33333333 66.66666667 ic 1 1
+node 40 coords 3 100 33.33333333 66.66666667 ic 1 1
+node 41 coords 3 0 66.66666667 66.66666667 ic 1 1
+node 42 coords 3 33.33333333 66.66666667 66.66666667 ic 1 1
+node 43 coords 3 66.66666667 66.66666667 66.66666667 ic 1 1
+node 44 coords 3 100 66.66666667 66.66666667 ic 1 1
+node 45 coords 3 0 100 66.66666667 ic 1 1
+node 46 coords 3 33.33333333 100 66.66666667 ic 1 1
+node 47 coords 3 66.66666667 100 66.66666667 ic 1 1
+node 48 coords 3 100 100 66.66666667 ic 1 1
+node 49 coords 3 0 0 100 ic 1 1
+node 50 coords 3 33.33333333 0 100 ic 1 1
+node 51 coords 3 66.66666667 0 100 ic 1 1
+node 52 coords 3 100 0 100 ic 1 1
+node 53 coords 3 0 33.33333333 100 ic 1 1
+node 54 coords 3 33.33333333 33.33333333 100 ic 1 1
+node 55 coords 3 66.66666667 33.33333333 100 ic 1 1
+node 56 coords 3 100 33.33333333 100 ic 1 1
+node 57 coords 3 0 66.66666667 100 ic 1 1
+node 58 coords 3 33.33333333 66.66666667 100 ic 1 1
+node 59 coords 3 66.66666667 66.66666667 100 ic 1 1
+node 60 coords 3 100 66.66666667 100 ic 1 1
+node 61 coords 3 0 100 100 ic 1 1
+node 62 coords 3 33.33333333 100 100 ic 1 1
+node 63 coords 3 66.66666667 100 100 ic 1 1
+node 64 coords 3 100 100 100 ic 1 1
+tmbrick11 1 nodes 8 17 21 22 18 1 5 6 2
+tmbrick11 2 nodes 8 18 22 23 19 2 6 7 3
+tmbrick11 3 nodes 8 19 23 24 20 3 7 8 4
+tmbrick11 4 nodes 8 21 25 26 22 5 9 10 6
+tmbrick11 5 nodes 8 22 26 27 23 6 10 11 7
+tmbrick11 6 nodes 8 23 27 28 24 7 11 12 8
+tmbrick11 7 nodes 8 25 29 30 26 9 13 14 10
+tmbrick11 8 nodes 8 26 30 31 27 10 14 15 11
+tmbrick11 9 nodes 8 27 31 32 28 11 15 16 12
+tmbrick11 10 nodes 8 33 37 38 34 17 21 22 18
+tmbrick11 11 nodes 8 34 38 39 35 18 22 23 19
+tmbrick11 12 nodes 8 35 39 40 36 19 23 24 20
+tmbrick11 13 nodes 8 37 41 42 38 21 25 26 22
+tmbrick11 14 nodes 8 38 42 43 39 22 26 27 23
+tmbrick11 15 nodes 8 39 43 44 40 23 27 28 24
+tmbrick11 16 nodes 8 41 45 46 42 25 29 30 26
+tmbrick11 17 nodes 8 42 46 47 43 26 30 31 27
+tmbrick11 18 nodes 8 43 47 48 44 27 31 32 28
+tmbrick11 19 nodes 8 49 53 54 50 33 37 38 34
+tmbrick11 20 nodes 8 50 54 55 51 34 38 39 35
+tmbrick11 21 nodes 8 51 55 56 52 35 39 40 36
+tmbrick11 22 nodes 8 53 57 58 54 37 41 42 38
+tmbrick11 23 nodes 8 54 58 59 55 38 42 43 39
+tmbrick11 24 nodes 8 55 59 60 56 39 43 44 40
+tmbrick11 25 nodes 8 57 61 62 58 41 45 46 42
+tmbrick11 26 nodes 8 58 62 63 59 42 46 47 43
+tmbrick11 27 nodes 8 59 63 64 60 43 47 48 44
+dummycs 1 mat 1 set 1
+tmm 1 d 1.0 e 5. nu 0.3 lambda 0.2 c 0.5 alpha 1.0
+BoundaryCondition 1 loadTimeFunction 1 dofs 1 1 values 1 0. set 2
+BoundaryCondition 2 loadTimeFunction 1 dofs 1 2 values 1 0. set 3
+BoundaryCondition 3 loadTimeFunction 1 dofs 1 3 values 1 0. set 4
+BoundaryCondition 4 loadTimeFunction 2 dofs 1 10 values 1 2.0 set 5
+InitialCondition 1 conditions 1 u 0.0 dofs 1 10 set 6
+ConstantFunction 1 f(t) 1.0
+PiecewiseLinFunction 2 nPoints 2 t 2 0. 3 f(t) 2 0. 1.
+Set 1 elementranges {(1 27)}
+Set 2 nodes 16 1 5 9 13 17 21 25 29 33 37 41 45 49 53 57 61
+Set 3 nodes 16 1 2 3 4 17 18 19 20 33 34 35 36 49 50 51 52
+Set 4 nodes 16 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16
+Set 5 nodes 16 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64
+Set 6 noderanges {(1 64)}
+
+#%BEGIN_CHECK% tolerance 1.1e-06
+#NODE tStep 2 number 64 dof 1 unknown d value 7.5368966500e+01
+#NODE tStep 2 number 64 dof 2 unknown d value 7.5368966500e+01
+#NODE tStep 2 number 64 dof 3 unknown d value -5.3565398200e+01
+#NODE tStep 2 number 64 dof 10 unknown d value 1.3333333300e+00
+#NODE tStep 2 number 64 dof 1 unknown d value 7.5368966500e+01
+#NODE tStep 2 number 64 dof 2 unknown d value 7.5368966500e+01
+#NODE tStep 2 number 64 dof 3 unknown d value -5.3565398200e+01
+#NODE tStep 2 number 64 dof 10 unknown d value 1.3333333300e+00
+#NODE tStep 3 number 64 dof 1 unknown d value 1.1308619100e+02
+#NODE tStep 3 number 64 dof 2 unknown d value 1.1308619100e+02
+#NODE tStep 3 number 64 dof 3 unknown d value -8.0339479600e+01
+#NODE tStep 3 number 64 dof 10 unknown d value 2.0000000000e+00
+#NODE tStep 3 number 64 dof 1 unknown d value 1.1308619100e+02
+#NODE tStep 3 number 64 dof 2 unknown d value 1.1308619100e+02
+#NODE tStep 3 number 64 dof 3 unknown d value -8.0339479600e+01
+#NODE tStep 3 number 64 dof 10 unknown d value 2.0000000000e+00
+#%END_CHECK%

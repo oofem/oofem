@@ -209,8 +209,10 @@ NLStructuralElement::giveInternalForcesVector(FloatArray &answer, TimeStep *tSte
         // Compute nodal internal forces at nodes as f = B^T*Stress dV
         double dV  = this->computeVolumeAround(gp);
 
+        // The reduction to the components of the material mode is skipped for 3D materials, where
+        // it would only copy the full vector into a temporary (one allocation per integration point).
         if ( nlGeometry == 1 ) {  // First Piola-Kirchhoff stress
-            if ( vStress.giveSize() == 9 ) {
+            if ( vStress.giveSize() == 9 && gp->giveMaterialMode() != _3dMat ) {
                 FloatArray stressTemp;
                 StructuralMaterial::giveReducedVectorForm(stressTemp, vStress, gp->giveMaterialMode() );
                 answer.plusProduct(B, stressTemp, dV);
@@ -218,12 +220,10 @@ NLStructuralElement::giveInternalForcesVector(FloatArray &answer, TimeStep *tSte
                 answer.plusProduct(B, vStress, dV);
             }
         } else {
-            if ( vStress.giveSize() == 6 ) {
+            if ( vStress.giveSize() == 6 && gp->giveMaterialMode() != _3dMat ) {
                 // It may happen that e.g. plane strain is computed
                 // using the default 3D implementation. If so,
                 // the stress needs to be reduced.
-                // (Note that no reduction will take place if
-                //  the simulation is actually 3D.)
                 FloatArray stressTemp;
                 StructuralMaterial::giveReducedSymVectorForm(stressTemp, vStress, gp->giveMaterialMode() );
                 answer.plusProduct(B, stressTemp, dV);

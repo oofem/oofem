@@ -62,6 +62,11 @@ void VectorAssembler :: locationFromElement(IntArray& loc, Element& element, con
     element.giveLocationArray(loc, s, dofIds);
 }
 
+const IntArray *VectorAssembler :: cachedLocationFromElement(Element &element, const UnknownNumberingScheme &s, const IntArray **dofIds) const
+{
+    return element.giveCachedLocationArray(s, dofIds);
+}
+
 void VectorAssembler :: locationFromElementNodes(IntArray& loc, Element& element, const IntArray& bNodes, const UnknownNumberingScheme& s, IntArray* dofIds) const
 {
     element.giveBoundaryLocationArray(loc, bNodes, s, dofIds);
@@ -76,6 +81,11 @@ void MatrixAssembler :: matrixFromSurfaceLoad(FloatMatrix& mat, Element& element
 void MatrixAssembler :: matrixFromEdgeLoad(FloatMatrix& mat, Element& element, BoundaryLoad* load, int edge, TimeStep* tStep) const { mat.clear(); }
 
 void MatrixAssembler :: assembleFromActiveBC(SparseMtrx &k, ActiveBoundaryCondition &bc, TimeStep* tStep, const UnknownNumberingScheme &s_r, const UnknownNumberingScheme &s_c, void *lock) const {}
+
+const IntArray *MatrixAssembler :: cachedLocationFromElement(Element &element, const UnknownNumberingScheme &s, const IntArray **dofIds) const
+{
+    return element.giveCachedLocationArray(s, dofIds);
+}
 
 void MatrixAssembler :: locationFromElement(IntArray& loc, Element& element, const UnknownNumberingScheme& s, IntArray* dofIds) const
 {

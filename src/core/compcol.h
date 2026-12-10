@@ -112,6 +112,8 @@ public:
     int buildInternalStructure(EngngModel *, int, const UnknownNumberingScheme &s) override;
     int assemble(const IntArray &loc, const FloatMatrix &mat) override;
     int assemble(const IntArray &rloc, const IntArray &cloc, const FloatMatrix &mat) override;
+    /// assemble only adds into entries of the profile built beforehand (structure from the same location arrays)
+    bool supportsConcurrentAssembly() const override { return true; }
     bool canBeFactorized() const override { return false; }
     void zero() override;
     double &at(int i, int j) override;
@@ -135,6 +137,25 @@ public:
     const int &col_ptr(int i) const { return colptr[i]; }
 
 protected:
+    /**
+     * Work arrays of the parallel matrix-vector product (timesInParallel): a vector per thread, kept zero between
+     * the products, and the range of its rows written in the last one.
+     */
+    struct ParallelProductWork {
+        std::vector< FloatArray >y;
+        std::vector< int >lo, hi;
+    };
+    mutable ParallelProductWork parallelWork;
+    /**
+     * Matrix-vector product answer = A.x in parallel (OpenMP), if the matrix is large enough (see
+     * SparseMtrx::giveParallelMinSize) and more threads are available outside of a parallel region; false
+     * otherwise (then nothing is computed). The columns are split statically among the threads, each summing
+     * into its own vector; the vectors are then added row by row, in the order of the threads, over the rows
+     * each thread wrote. For a given number of threads the result is reproducible.
+     * @param lowerSymmetric The receiver holds the lower triangle of a symmetric matrix (SymCompCol), diagonal first.
+     */
+    bool timesInParallel(const FloatArray &x, FloatArray &answer, bool lowerSymmetric) const;
+
     /***********************************/
     /*  General access function (slow) */
     /***********************************/

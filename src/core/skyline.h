@@ -103,6 +103,8 @@ public:
 
     int assemble(const IntArray &loc, const FloatMatrix &mat) override;
     int assemble(const IntArray &rloc, const IntArray &cloc, const FloatMatrix &mat) override;
+    /// assemble only adds into entries of the profile built beforehand (structure from the same location arrays)
+    bool supportsConcurrentAssembly() const override { return true; }
 
     bool canBeFactorized() const override { return true; }
     SparseMtrx *factorized() override;

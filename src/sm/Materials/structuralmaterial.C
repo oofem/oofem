@@ -33,6 +33,7 @@
  */
 
 #include "sm/Materials/structuralmaterial.h"
+#include "bctracker.h"
 #include "domain.h"
 #include "verbose.h"
 #include "sm/Materials/structuralms.h"
@@ -1178,7 +1179,6 @@ StructuralMaterial::computePrincipalValues(FloatArray &answer, const FloatArray 
 
     double swap;
     int nonzeroFlag = 0;
-    bool solve = true;
     if ( size == 1 ) {
         answer.resize(1);
         answer.at(1) = s.at(1);
@@ -1220,76 +1220,9 @@ StructuralMaterial::computePrincipalValues(FloatArray &answer, const FloatArray 
             answer.at(3) = s.at(3);
         }
     } else {
-        // 3D problem
-        double I1 = 0.0, I2 = 0.0, I3 = 0.0, help, s1, s2, s3;
-
-        for ( int i = 1; i <= size; i++ ) {
-            if ( fabs(s.at(i) ) > 1.e-20 ) {
-                nonzeroFlag = 1;
-            }
-        }
-
-        answer.resize(3);
-        answer.zero();
-        if ( nonzeroFlag == 0 ) {
-            return;
-        }
-
-        if ( mode == principal_stress ) {
-            I1 = s.at(1) + s.at(2) + s.at(3);
-            I2 = s.at(1) * s.at(2) + s.at(2) * s.at(3) + s.at(3) * s.at(1) -
-                 ( s.at(4) * s.at(4) + s.at(5) * s.at(5) + s.at(6) * s.at(6) );
-            I3 = s.at(1) * s.at(2) * s.at(3) + 2. * s.at(4) * s.at(5) * s.at(6) -
-                 ( s.at(1) * s.at(4) * s.at(4) + s.at(2) * s.at(5) * s.at(5) +
-                   s.at(3) * s.at(6) * s.at(6) );
-        } else if ( mode == principal_deviatoricstress ) {
-            help = ( s.at(1) + s.at(2) + s.at(3) ) / 3.0;
-            I1 = 0.;
-            I2 = -( 1. / 6. ) * ( ( s.at(1) - s.at(2) ) * ( s.at(1) - s.at(2) ) + ( s.at(2) - s.at(3) ) * ( s.at(2) - s.at(3) ) +
-                                  ( s.at(3) - s.at(1) ) * ( s.at(3) - s.at(1) ) ) - s.at(4) * s.at(4) - s.at(5) * s.at(5) -
-                 s.at(6) * s.at(6);
-            I3 = ( s.at(1) - help ) * ( s.at(2) - help ) * ( s.at(3) - help ) + 2. * s.at(4) * s.at(5) * s.at(6) -
-                 s.at(5) * s.at(5) * ( s.at(2) - help ) - s.at(4) * s.at(4) * ( s.at(1) - help ) -
-                 s.at(6) * s.at(6) * ( s.at(3) - help );
-        } else if ( mode == principal_strain ) {
-            I1 = s.at(1) + s.at(2) + s.at(3);
-            I2 = s.at(1) * s.at(2) + s.at(2) * s.at(3) + s.at(3) * s.at(1) -
-                 0.25 * ( s.at(4) * s.at(4) + s.at(5) * s.at(5) + s.at(6) * s.at(6) );
-            I3 = s.at(1) * s.at(2) * s.at(3) +
-                 0.25 * ( s.at(4) * s.at(5) * s.at(6) - s.at(1) * s.at(4) * s.at(4) -
-                          s.at(2) * s.at(5) * s.at(5) - s.at(3) * s.at(6) * s.at(6) );
-        } else {
-            OOFEM_SERROR("not supported");
-        }
-
-        /*
-         * Call cubic3r to ensure that all three real eigenvalues will be found, because we have symmetric tensor.
-         * This allows to overcome various rounding errors when solving general cubic equation.
-         */
-        int n;
-        if ( solve ) {
-            cubic3r( ( double ) -1., I1, -I2, I3, & s1, & s2, & s3, & n );
-            if ( n > 0 ) {
-                answer.at(1) = s1;
-            }
-
-            if ( n > 1 ) {
-                answer.at(2) = s2;
-            }
-
-            if ( n > 2 ) {
-                answer.at(3) = s3;
-            }
-
-#if 0
-            //Check NaN
-            if ( answer.at(1) != answer.at(1) ) {
-                s.pY();
-                printf("%.10e %.10e %.10e\n", I1, I2, I3);
-                exit(0);
-            }
-#endif
-        }
+        // 3D problem: see computePrincipalValues3d (already sorted)
+        answer = computePrincipalValues3d(FloatArrayF< 6 >(s), mode);
+        return;
     }
 
     //sort the results
@@ -1302,6 +1235,78 @@ StructuralMaterial::computePrincipalValues(FloatArray &answer, const FloatArray 
             }
         }
     }
+}
+
+
+FloatArrayF< 3 >
+StructuralMaterial::computePrincipalValues3d(const FloatArrayF< 6 > &s, stressStrainPrincMode mode)
+{
+    // The 3D branch of computePrincipalValues(FloatArray &, ...), with fixed size arrays (no
+    // allocation); the arithmetic and the sorting are the same, so are the results.
+    FloatArrayF< 3 >answer; // zero
+    bool nonzero = false;
+    for ( int i = 0; i < 6; i++ ) {
+        if ( fabs(s [ i ]) > 1.e-20 ) {
+            nonzero = true;
+        }
+    }
+    if ( !nonzero ) {
+        return answer;
+    }
+
+    double I1 = 0.0, I2 = 0.0, I3 = 0.0, help, s1, s2, s3;
+    if ( mode == principal_stress ) {
+        I1 = s [ 0 ] + s [ 1 ] + s [ 2 ];
+        I2 = s [ 0 ] * s [ 1 ] + s [ 1 ] * s [ 2 ] + s [ 2 ] * s [ 0 ] -
+             ( s [ 3 ] * s [ 3 ] + s [ 4 ] * s [ 4 ] + s [ 5 ] * s [ 5 ] );
+        I3 = s [ 0 ] * s [ 1 ] * s [ 2 ] + 2. * s [ 3 ] * s [ 4 ] * s [ 5 ] -
+             ( s [ 0 ] * s [ 3 ] * s [ 3 ] + s [ 1 ] * s [ 4 ] * s [ 4 ] +
+               s [ 2 ] * s [ 5 ] * s [ 5 ] );
+    } else if ( mode == principal_deviatoricstress ) {
+        help = ( s [ 0 ] + s [ 1 ] + s [ 2 ] ) / 3.0;
+        I1 = 0.;
+        I2 = -( 1. / 6. ) * ( ( s [ 0 ] - s [ 1 ] ) * ( s [ 0 ] - s [ 1 ] ) + ( s [ 1 ] - s [ 2 ] ) * ( s [ 1 ] - s [ 2 ] ) +
+                              ( s [ 2 ] - s [ 0 ] ) * ( s [ 2 ] - s [ 0 ] ) ) - s [ 3 ] * s [ 3 ] - s [ 4 ] * s [ 4 ] -
+             s [ 5 ] * s [ 5 ];
+        I3 = ( s [ 0 ] - help ) * ( s [ 1 ] - help ) * ( s [ 2 ] - help ) + 2. * s [ 3 ] * s [ 4 ] * s [ 5 ] -
+             s [ 4 ] * s [ 4 ] * ( s [ 1 ] - help ) - s [ 3 ] * s [ 3 ] * ( s [ 0 ] - help ) -
+             s [ 5 ] * s [ 5 ] * ( s [ 2 ] - help );
+    } else if ( mode == principal_strain ) {
+        I1 = s [ 0 ] + s [ 1 ] + s [ 2 ];
+        I2 = s [ 0 ] * s [ 1 ] + s [ 1 ] * s [ 2 ] + s [ 2 ] * s [ 0 ] -
+             0.25 * ( s [ 3 ] * s [ 3 ] + s [ 4 ] * s [ 4 ] + s [ 5 ] * s [ 5 ] );
+        I3 = s [ 0 ] * s [ 1 ] * s [ 2 ] +
+             0.25 * ( s [ 3 ] * s [ 4 ] * s [ 5 ] - s [ 0 ] * s [ 3 ] * s [ 3 ] -
+                      s [ 1 ] * s [ 4 ] * s [ 4 ] - s [ 2 ] * s [ 5 ] * s [ 5 ] );
+    } else {
+        OOFEM_SERROR("not supported");
+    }
+
+    /*
+     * Call cubic3r to ensure that all three real eigenvalues will be found, because we have symmetric tensor.
+     * This allows to overcome various rounding errors when solving general cubic equation.
+     */
+    int n;
+    cubic3r( ( double ) -1., I1, -I2, I3, & s1, & s2, & s3, & n );
+    if ( n > 0 ) {
+        answer [ 0 ] = s1;
+    }
+    if ( n > 1 ) {
+        answer [ 1 ] = s2;
+    }
+    if ( n > 2 ) {
+        answer [ 2 ] = s3;
+    }
+
+    // sort in descending order (the same bubble sort as computePrincipalValues)
+    for ( int i = 1; i < 3; i++ ) {
+        for ( int j = 0; j < 2; j++ ) {
+            if ( answer [ j + 1 ] > answer [ j ] ) {
+                std::swap(answer [ j + 1 ], answer [ j ]);
+            }
+        }
+    }
+    return answer;
 }
 
 
@@ -1406,8 +1411,9 @@ StructuralMaterial::computePrincipalValDir(FloatArray &answer, FloatMatrix &dir,
 // array answer -> principal strains or stresses
 //
 {
-    FloatMatrix ss;
-    FloatArray sp;
+    // reused by the thread (called per integration point, e.g. by IsotropicDamageMaterial1::initDamaged):
+    // all the entries used are set below
+    static thread_local FloatMatrix ss;
     double swap;
     int nval, size = s.giveSize();
     int nonzeroFlag = 0;
@@ -2214,12 +2220,18 @@ StructuralMaterial::computeStressIndependentStrainVector(GaussPoint *gp, TimeSte
         return FloatArray();
     }
     Element *elem = gp->giveElement();
-    StructuralElement *selem = dynamic_cast< StructuralElement * >( gp->giveElement() );
-
 
     if ( tStep->giveIntrinsicTime() < this->castingTime ) {
         return FloatArray();
     }
+
+    // Temperature and eigenstrain loads reach the element either as its body loads or as BC
+    // tracker records (loads applied to sets). For an element with neither, the dynamic_cast
+    // below and the two queries of the element are skipped: the cast alone took about 8% of the
+    // constitutive update of the idm1 benchmark (it runs for every integration point).
+    const bool mayHaveLoads = elem->giveBodyLoadArray()->giveSize() > 0 ||
+                              !elem->giveDomain()->giveBCTracker()->getElementRecords( elem->giveNumber() ).empty();
+    StructuralElement *selem = mayHaveLoads ? dynamic_cast< StructuralElement * >( elem ) : nullptr;
 
     //sum up all prescribed temperatures over an element
     //elem->computeResultingIPTemperatureAt(et, tStep, gp, mode);
@@ -2285,7 +2297,8 @@ StructuralMaterial::computeStressIndependentStrainVector(GaussPoint *gp, TimeSte
     }
     
         //Add external eigenstrain if defined
-    if ( ( tf = fm->giveField(FT_EigenStrain)) && (tf->hasElementInSets(selem->giveNumber(), this->giveDomain() )) ) {
+    // elem, not selem: selem is null for elements without loads (and for non-structural ones)
+    if ( ( tf = fm->giveField(FT_EigenStrain)) && (tf->hasElementInSets(elem->giveNumber(), this->giveDomain() )) ) {
         Coordinates gcoords;
         FloatArray eigStrain;
         int err;

@@ -70,6 +70,10 @@ int
 NodalRecoveryModel :: clear()
 {
     this->nodalValList.clear();
+    // invalidate the time stamp as well, otherwise the next recoverValues call for the same
+    // type and solution state would return early with the (now empty) nodal table
+    this->stateCounter = 0;
+    this->valType = IST_Undefined;
     return 1;
 }
 

@@ -73,6 +73,20 @@ public:
     virtual ~LSpace() { }
     FEInterpolation *giveInterpolation() const override;
 
+    /**
+     * Internal forces evaluated by the fixed size kernel giveInternalForcesVector3d (no temporaries,
+     * one Jacobian evaluation per integration point, bitwise identical results). Falls back to
+     * NLStructuralElement::giveInternalForcesVector for large strains, material orientation,
+     * inactive elements and derived classes (which may change the B matrix, e.g. LSpaceBB).
+     */
+    void giveInternalForcesVector(FloatArray &answer, TimeStep *tStep, int useUpdatedGpRecord = 0) override;
+    /**
+     * Stiffness matrix evaluated by the fixed size kernel giveStiffnessMatrix3d (no temporaries, one
+     * Jacobian evaluation per integration point, bitwise identical results), under the conditions of
+     * giveInternalForcesVector; otherwise NLStructuralElement::computeStiffnessMatrix.
+     */
+    void computeStiffnessMatrix(FloatMatrix &answer, MatResponseMode rMode, TimeStep *tStep) override;
+
     Interface *giveInterface(InterfaceType it) override;
     int testElementExtension(ElementExtension ext) override
     { return ( ( ( ext == Element_EdgeLoadSupport ) || ( ext == Element_SurfaceLoadSupport ) ) ? 1 : 0 ); }

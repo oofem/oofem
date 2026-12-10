@@ -101,6 +101,9 @@ void MicroMaterial :: initializeFrom(const std::shared_ptr<InputRecord> &ir)
     auto drMicro=DataReader::makeFromFilename(inputFileNameMicro );
     this->problemMicro = InstanciateProblem(*drMicro, _processor, 0); //0=contextFlag-store/resore
     drMicro->finish();
+    // The DOF tables (microDefaultDofs, see init) assume the default equation numbering of the
+    // micro problem node by node, in the order of the nodes: no profile optimization there.
+    this->problemMicro->setProfileOptimization(0);
     OOFEM_LOG_INFO("Microproblem instanciated\n");
 }
 

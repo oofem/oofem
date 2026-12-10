@@ -59,6 +59,23 @@ GaussPoint :: GaussPoint(IntegrationRule * ir, int n, double w, MaterialMode mod
 {
 }
 
+IntegrationPointStatus *
+GaussPoint :: storeStatus(std::unique_ptr<IntegrationPointStatus> ptr, int key)
+{
+    if ( this->findStatus(key) ) {
+        OOFEM_ERROR("status already exist");
+    }
+    if ( key == IPSID_Default ) {
+        this->defaultStatus = std::move(ptr);
+        return this->defaultStatus.get();
+    }
+    // keep the other statuses sorted by key, so that forEachStatus visits them in key order
+    auto pos = std::find_if(this->otherStatuses.begin(), this->otherStatuses.end(),
+                            [key] (const auto &entry) { return entry.first > key; });
+    return this->otherStatuses.emplace(pos, key, std::move(ptr))->second.get();
+}
+
+
 GaussPoint::~GaussPoint()
 {
     for ( GaussPoint *gp: gaussPoints ) {
@@ -73,10 +90,7 @@ GaussPoint::~GaussPoint()
 
     fprintf(file, "%s  GP %2d.%-2d :", indent, iruleNumber, number);
 
-    for (auto const& [key, val] : materialStatuses)
-    {
-        val->printOutputAt(file, tStep);
-    }
+    this->forEachStatus([file, tStep] (IntegrationPointStatus &status) { status.printOutputAt(file, tStep); });
 
     if ( gaussPoints.size() != 0 ) { // layered material
         fprintf(file, "\tLayers report {\n");
@@ -92,12 +106,12 @@ GaussPoint::~GaussPoint()
 void GaussPoint :: reportOutput(OutputWriter &writer, TimeStep *tStep)
 {
     writer.beginList("statuses");
-    for ( auto const &[key, val] : materialStatuses ) {
+    this->forEachStatus([&writer, tStep] (IntegrationPointStatus &status) {
         writer.beginGroup();
-        writer.field( "class", val->giveClassName() );
-        val->reportOutput(writer, tStep);
+        writer.field( "class", status.giveClassName() );
+        status.reportOutput(writer, tStep);
         writer.endGroup();
-    }
+    });
     writer.endList();
 
     if ( gaussPoints.size() != 0 ) { // layered material
@@ -167,10 +181,7 @@ size_t GaussPoint :: findFirstIndexOfSlaveGaussPoint(GaussPoint *gp)
 void GaussPoint :: updateYourself(TimeStep *tStep)
 {
 
-    for (auto const& [key, val] : materialStatuses)
-    {
-        val->updateYourself(tStep);
-    }
+    this->forEachStatus([tStep] (IntegrationPointStatus &status) { status.updateYourself(tStep); });
 
     for ( auto &gp: gaussPoints ) {
         gp->updateYourself(tStep);

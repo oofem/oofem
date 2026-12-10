@@ -33,6 +33,8 @@
  */
 
 #include "element.h"
+#include "masterdof.h"
+#include "engngm.h"
 #include "crosssection.h"
 #include "integrationrule.h"
 #include "errorestimator.h"
@@ -54,6 +56,7 @@
 #include "feinterpol3d.h"
 #include "function.h"
 #include "dofmanager.h"
+#include "dof.h"
 #include "node.h"
 #include "gausspoint.h"
 #include "unknownnumberingscheme.h"
@@ -68,7 +71,10 @@
  #include "oofeggraphiccontext.h"
 #endif
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <typeinfo>
 #include <cassert>
 
 namespace oofem {
@@ -103,8 +109,108 @@ Element :: ~Element()
 void
 Element :: computeVectorOf(ValueModeType u, TimeStep *tStep, FloatArray &answer)
 {
-    IntArray dofIDMask;
+    // The unknowns are read from the cached list of DOFs (see DofListCache), which avoids building
+    // the DOF id masks and looking up the DOFs on every call. The values themselves still come
+    // from Dof::giveUnknown, which implements the meaning of the unknowns for the engineering
+    // model (initial and boundary conditions, ...). DofManagers with a local coordinate system
+    // need the transformation of their values, they are rare and keep the general path.
+    this->updateDofListCache();
+    if ( !this->dofListCache.transformed ) {
+        const auto &dofs = this->dofListCache.dofs;
+        const auto &master = this->dofListCache.master;
+        answer.resize( ( int ) dofs.size() );
+        // The queries of the engineering model MasterDof::giveUnknown makes for every DOF, done once here; at
+        // the step when the initial conditions apply, every DOF takes the general path.
+        EngngModel *em = this->giveDomain()->giveEngngModel();
+        bool classic = ( !em->newDofHandling() ) && ( u != VM_Residual );
+        bool icStep = classic && tStep->giveNumber() == em->giveNumberOfTimeStepWhenIcApply();
+        bool dictionary = classic && em->requiresUnknownsDictionaryUpdate();
+        for ( std :: size_t k = 0; k < dofs.size(); ++k ) {
+            if ( !dofs [ k ] ) {
+                answer [ k ] = 0.;
+            } else if ( master [ k ] && !icStep ) {
+                answer [ k ] = static_cast< MasterDof * >( dofs [ k ] )->giveUnknownNoIc(u, tStep, em, classic, dictionary);
+            } else {
+                answer [ k ] = dofs [ k ]->giveUnknown(u, tStep);
+            }
+        }
+#ifdef DEBUG
+        // Debug builds verify the cached DOF list against the general path (exact equality: the
+        // same DOFs are asked for the same values).
+        FloatArray check;
+        this->gatherUnknownsUncached(u, tStep, check);
+        if ( check.giveSize() != answer.giveSize() ) {
+            OOFEM_ERROR("Stale cached DOF list of element %d: %d unknowns, expected %d", this->giveNumber(),
+                        answer.giveSize(), check.giveSize() );
+        }
+        for ( int k = 1; k <= check.giveSize(); k++ ) {
+            // some models return NaN for DOFs without a value yet (e.g. of elements not active yet)
+            bool same = check.at(k) == answer.at(k) || ( std :: isnan( check.at(k) ) && std :: isnan( answer.at(k) ) );
+            if ( !same ) {
+                OOFEM_ERROR("Stale cached DOF list of element %d: unknown %d is %g, expected %g", this->giveNumber(),
+                            k, answer.at(k), check.at(k) );
+            }
+        }
+#endif
+    } else {
+        this->gatherUnknownsUncached(u, tStep, answer);
+    }
+
     FloatMatrix G2L;
+    if ( this->computeGtoLRotationMatrix(G2L) ) {
+        answer.rotatedWith(G2L, 'n');
+    }
+}
+
+
+void
+Element :: updateDofListCache() const
+{
+    DofListCache &c = this->dofListCache;
+    long epoch = Dof :: giveNumberingEpoch();
+    if ( c.epoch == epoch ) {
+        return;
+    }
+
+    c.dofs.clear();
+    c.master.clear();
+    c.transformed = false;
+    c.nodesRequireTransformation = false;
+    for ( int i = 1; i <= this->giveNumberOfDofManagers(); i++ ) {
+        if ( this->giveDofManager(i)->requiresTransformation() ) {
+            c.nodesRequireTransformation = true;
+        }
+    }
+    IntArray dofIDMask;
+    FloatMatrix L2G;
+    // the same order as computeLocationArray (DofManagers, then internal DofManagers)
+    auto collect = [ & ] (DofManager *dman) {
+        for ( int id : dofIDMask ) {
+            auto pos = dman->findDofWithDofId( ( DofIDItem ) id );
+            Dof *dof = pos == dman->end() ? nullptr : * pos;
+            c.dofs.push_back(dof);
+            c.master.push_back( dof && typeid( * dof ) == typeid( MasterDof ) && dman->giveDomain() == this->giveDomain() );
+        }
+        if ( dman->computeL2GTransformation(L2G, dofIDMask) ) {
+            c.transformed = true;
+        }
+    };
+    for ( int i = 1; i <= this->giveNumberOfDofManagers(); i++ ) {
+        this->giveDofManDofIDMask(i, dofIDMask);
+        collect( this->giveDofManager(i) );
+    }
+    for ( int i = 1; i <= this->giveNumberOfInternalDofManagers(); i++ ) {
+        this->giveInternalDofManDofIDMask(i, dofIDMask);
+        collect( this->giveInternalDofManager(i) );
+    }
+    c.epoch = epoch;
+}
+
+
+void
+Element :: gatherUnknownsUncached(ValueModeType u, TimeStep *tStep, FloatArray &answer)
+{
+    IntArray dofIDMask;
     FloatArray vec;
 
     answer.resize( this->computeNumberOfGlobalDofs() );
@@ -123,10 +229,6 @@ Element :: computeVectorOf(ValueModeType u, TimeStep *tStep, FloatArray &answer)
         offset+=vec.size();
     }
     assert(offset==(int)answer.size());
-
-    if ( this->computeGtoLRotationMatrix(G2L) ) {
-        answer.rotatedWith(G2L, 'n');
-    }
 }
 
 
@@ -298,13 +400,30 @@ Element :: computeNumberOfPrimaryMasterDofs()
 bool
 Element :: giveRotationMatrix(FloatMatrix &answer)
 {
-    bool is_GtoL, is_NtoG;
+    bool is_GtoL, is_NtoG = false;
     FloatMatrix GtoL, NtoG;
-    IntArray nodes;
-    nodes.enumerate( this->giveNumberOfDofManagers() );
 
     is_GtoL = this->computeGtoLRotationMatrix(GtoL);
-    is_NtoG = this->computeDofTransformationMatrix(NtoG, nodes, true);
+    // computeDofTransformationMatrix transforms only when a dof manager requires it: tested first
+    // here (the test is kept with the DOF list, see DofListCache), so that the usual case (called for
+    // every element in every assembly) is cheap and allocates nothing
+    this->updateDofListCache();
+#ifdef DEBUG
+    {
+        bool required = false;
+        for ( int i = 1; i <= this->giveNumberOfDofManagers(); i++ ) {
+            required = required || this->giveDofManager(i)->requiresTransformation();
+        }
+        if ( required != this->dofListCache.nodesRequireTransformation ) {
+            OOFEM_ERROR("Stale cached transformation flag of element %d", this->giveNumber());
+        }
+    }
+#endif
+    if ( this->dofListCache.nodesRequireTransformation ) {
+        IntArray nodes;
+        nodes.enumerate( this->giveNumberOfDofManagers() );
+        is_NtoG = this->computeDofTransformationMatrix(NtoG, nodes, true);
+    }
 
 #ifdef DEBUG
     if ( is_GtoL ) {
@@ -428,6 +547,59 @@ Element :: giveBoundaryLoadArray()
 
 void
 Element :: giveLocationArray(IntArray &locationArray, const UnknownNumberingScheme &s, IntArray *dofIdArray) const
+{
+    const IntArray *ids = nullptr;
+    const IntArray *loc = this->giveCachedLocationArray(s, dofIdArray ? & ids : nullptr);
+    if ( !loc ) {
+        this->computeLocationArray(locationArray, s, dofIdArray);
+        return;
+    }
+    // The callers reuse their arrays across elements, so these copies usually do not allocate.
+    locationArray = * loc;
+    if ( dofIdArray ) {
+        * dofIdArray = * ids;
+    }
+}
+
+
+const IntArray *
+Element :: giveCachedLocationArray(const UnknownNumberingScheme &s, const IntArray **dofIdArray) const
+{
+    int slot = s.giveLocationCacheSlot();
+    if ( slot < 0 || slot > 1 ) {
+        return nullptr;
+    }
+
+    // The cached arrays are valid as long as no DOF got a new equation number and no DOF was
+    // created or deleted since they were computed (see Dof::giveNumberingEpoch()).
+    LocationArrayCache &c = this->locationCache;
+    long epoch = Dof :: giveNumberingEpoch();
+    if ( c.locEpoch [ slot ] != epoch || ( dofIdArray && c.dofIdsEpoch != epoch ) ) {
+        // the DOF ids are computed together with the location array, they cost little extra
+        this->computeLocationArray(c.loc [ slot ], s, & c.dofIds);
+        c.locEpoch [ slot ] = c.dofIdsEpoch = epoch;
+    }
+#ifdef DEBUG
+    // Debug builds verify the cached arrays, so that a change of the equation numbering or of the
+    // DOFs which does not update Dof::giveNumberingEpoch() is detected by the regression tests.
+    IntArray checkLoc, checkIds;
+    this->computeLocationArray(checkLoc, s, & checkIds);
+    auto same = [] (const IntArray &a, const IntArray &b) {
+        return a.giveSize() == b.giveSize() && std :: equal( a.begin(), a.end(), b.begin() );
+    };
+    if ( !same(checkLoc, c.loc [ slot ]) || !same(checkIds, c.dofIds) ) {
+        OOFEM_ERROR("Stale cached location array of element %d (scheme slot %d)", this->giveNumber(), slot);
+    }
+#endif
+    if ( dofIdArray ) {
+        * dofIdArray = & c.dofIds;
+    }
+    return & c.loc [ slot ];
+}
+
+
+void
+Element :: computeLocationArray(IntArray &locationArray, const UnknownNumberingScheme &s, IntArray *dofIdArray) const
 {
     IntArray masterDofIDs, nodalArray, ids;
     locationArray.clear();
@@ -572,6 +744,7 @@ Element :: addDofManager(DofManager *dMan)
     int size =  dofManArray.giveSize();
     this->dofManArray.resizeWithValues( size + 1 );
     this->dofManArray.at(size + 1) = dMan->giveGlobalNumber();
+    this->invalidateDofCaches();
 }
 
 ElementSide *
@@ -591,6 +764,7 @@ Element :: setDofManagers(const IntArray &_dmans)
 {
     this->dofManArray = _dmans;
     this->numberOfDofMans = _dmans.giveSize();
+    this->invalidateDofCaches();
 }
 
 void
@@ -598,6 +772,7 @@ Element :: setDofManager(int id, int dm)
 {
     if (this->dofManArray.giveSize() >= id) {
         this->dofManArray.at(id)=dm;
+        this->invalidateDofCaches();
     } else {
         OOFEM_ERROR("DofMAnager index out of bounds (index=%d, size=%d)", id, this->dofManArray.giveSize());
     }
@@ -1218,12 +1393,21 @@ Element :: giveLengthInDir(const FloatArray &normalToCrackPlane)
     double maxDis, minDis;
     int nnode = giveNumberOfNodes();
 
-    const auto &coords = this->giveNode(1)->giveCoordinates();
-    minDis = maxDis = normalToCrackPlane.dotProduct( coords, coords.giveSize() );
+    // n . x of a node. Written out because the coordinates are FloatArrayF<3>: passing them to
+    // FloatArray::dotProduct converted them to a temporary FloatArray (an allocation per node).
+    // The sum runs in the order of dotProduct (std::inner_product), so the result is unchanged.
+    auto project = [ & ] (const Coordinates &coords) {
+        double dis = 0.;
+        for ( int k = 0; k < coords.size(); k++ ) {
+            dis += normalToCrackPlane [ k ] * coords [ k ];
+        }
+        return dis;
+    };
+
+    minDis = maxDis = project( this->giveNode(1)->giveCoordinates() );
 
     for ( int i = 2; i <= nnode; i++ ) {
-        const auto &coords = this->giveNode(i)->giveCoordinates();
-        double dis = normalToCrackPlane.dotProduct( coords, coords.giveSize() );
+        double dis = project( this->giveNode(i)->giveCoordinates() );
         if ( dis > maxDis ) {
             maxDis = dis;
         } else if ( dis < minDis ) {
@@ -1737,7 +1921,9 @@ Element :: updateLocalNumbering(EntityRenumberingFunctor &f)
             dnum = f(dnum, ERS_DofManager);
         }
     }
-    
+    // only the numbering of the DofManagers changes, not the DofManagers themselves, but the
+    // renumbering is rare and recomputing the location arrays cheap
+    this->invalidateDofCaches();
 }
 
 

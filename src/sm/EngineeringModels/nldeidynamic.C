@@ -635,6 +635,21 @@ NlDEIDynamic :: computeMassMtrx(FloatArray &massMatrix, double &maxOm, TimeStep 
 
     this->updateSharedDofManagers(massMatrix, EModelDefaultEquationNumbering(), MassExchangeTag);
 
+    // A DOF with neither mass nor stiffness in any element (e.g. the torsion of lattice elements with
+    // a zero torsional spring) still has zero mass after the replacement above, and its acceleration
+    // f/m would be 0/0 = NaN, which then spreads through the element forces. Such a DOF gets the
+    // largest nodal mass instead: without stiffness it does not affect the critical time step, and
+    // it stays at rest unless it is loaded. DOFs with a positive mass are not changed.
+    double maxMass = 0.;
+    for ( int i = 1; i <= massMatrix.giveSize(); i++ ) {
+        maxMass = max( maxMass, massMatrix.at(i) );
+    }
+    for ( int i = 1; i <= massMatrix.giveSize(); i++ ) {
+        if ( !( massMatrix.at(i) > 0. ) ) { // also catches NaN
+            massMatrix.at(i) = maxMass;
+        }
+    }
+
 #ifdef __MPI_PARALLEL_MODE
     // Determine maxOm over all processes.
  #ifdef __USE_MPI

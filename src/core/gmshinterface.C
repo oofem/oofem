@@ -133,6 +133,68 @@ static bool giveGmshCell(Element *elem, const char * &cell, int &ncorners)
 }
 
 
+/**
+ * Returns the element size as understood by Gmsh, i.e. the mean length of the element edges
+ * (connecting corner nodes). Gmsh interprets the background mesh values as target edge lengths,
+ * while remeshing criteria measure the element size by Element::computeMeanSize (cube root of volume,
+ * square root of area), which is about half of the edge length for a regular tetrahedron and
+ * much smaller for flat elements (e.g. in thin plates). For unsupported geometries,
+ * Element::computeMeanSize is returned (no conversion).
+ */
+static double giveElementEdgeLength(Element *elem)
+{
+    // edges given by pairs of local corner node numbers (corner nodes come first also for quadratic elements)
+    static const int triEdges [] [ 2 ] = { { 1, 2 }, { 2, 3 }, { 3, 1 } };
+    static const int quadEdges [] [ 2 ] = { { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 1 } };
+    static const int tetEdges [] [ 2 ] = { { 1, 2 }, { 2, 3 }, { 3, 1 }, { 1, 4 }, { 2, 4 }, { 3, 4 } };
+    static const int hexEdges [] [ 2 ] = { { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 1 }, { 1, 5 }, { 2, 6 },
+                                         { 3, 7 }, { 4, 8 }, { 5, 6 }, { 6, 7 }, { 7, 8 }, { 8, 5 } };
+    static const int wedgeEdges [] [ 2 ] = { { 1, 2 }, { 2, 3 }, { 3, 1 }, { 4, 5 }, { 5, 6 }, { 6, 4 },
+                                           { 1, 4 }, { 2, 5 }, { 3, 6 } };
+    const int ( *edges ) [ 2 ];
+    int nedges;
+
+    switch ( elem->giveGeometryType() ) {
+    case EGT_triangle_1:
+    case EGT_triangle_2:
+        edges = triEdges;
+        nedges = 3;
+        break;
+    case EGT_quad_1:
+    case EGT_quad_2:
+    case EGT_quad9_2:
+        edges = quadEdges;
+        nedges = 4;
+        break;
+    case EGT_tetra_1:
+    case EGT_tetra_2:
+        edges = tetEdges;
+        nedges = 6;
+        break;
+    case EGT_hexa_1:
+    case EGT_hexa_2:
+    case EGT_hexa_27:
+        edges = hexEdges;
+        nedges = 12;
+        break;
+    case EGT_wedge_1:
+    case EGT_wedge_2:
+        edges = wedgeEdges;
+        nedges = 9;
+        break;
+    default:
+        return elem->computeMeanSize();
+    }
+
+    double length = 0.;
+    for ( int i = 0; i < nedges; i++ ) {
+        length += distance( elem->giveNode(edges [ i ] [ 0 ])->giveCoordinates(),
+                            elem->giveNode(edges [ i ] [ 1 ])->giveCoordinates() );
+    }
+    return length / nedges;
+}
+
+
 void
 GmshInterface :: limitSizeGradation(FloatArray &h)
 {
@@ -190,10 +252,29 @@ GmshInterface :: createBackgroundMesh(const std :: string &fileName, TimeStep *t
     RemeshingCriteria *rc = this->domain->giveErrorEstimator()->giveRemeshingCrit();
     int nnodes = this->domain->giveNumberOfDofManagers();
 
-    // required nodal sizes
+    // Required nodal sizes, converted to target edge lengths expected by Gmsh.
+    // The remeshing criterion gives the size in its own measure (Element::computeMeanSize),
+    // so only the relative change (required/current) is taken from it and applied to the current
+    // mean edge length at the node (average over the adjacent elements, the same averaging as used
+    // by the criteria for the current nodal size). Other mesh generators get the criterion sizes unchanged.
+    FloatArray edgeLength(nnodes);
+    IntArray nadj(nnodes);
+    for ( auto &elem : this->domain->giveElements() ) {
+        double l = giveElementEdgeLength( elem.get() );
+        for ( int j = 1; j <= elem->giveNumberOfDofManagers(); j++ ) {
+            int n = elem->giveDofManager(j)->giveNumber();
+            edgeLength.at(n) += l;
+            nadj.at(n)++;
+        }
+    }
     FloatArray h(nnodes);
     for ( int i = 1; i <= nnodes; i++ ) {
-        h.at(i) = rc->giveRequiredDofManDensity(i, tStep);
+        double rel = rc->giveRequiredDofManDensity(i, tStep, 1);
+        if ( rel < 0. || nadj.at(i) == 0 ) {
+            h.at(i) = rc->giveRequiredDofManDensity(i, tStep); // undetermined (negative) or isolated node, passed unchanged
+        } else {
+            h.at(i) = rel * edgeLength.at(i) / nadj.at(i);
+        }
     }
     if ( this->grading > 0. ) {
         this->limitSizeGradation(h);

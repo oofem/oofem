@@ -49,6 +49,10 @@
 #include "engngm.h"
 #include "mathfem.h"
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
 namespace oofem {
 REGISTER_BoundaryCondition(TransverseReinfConstraint);
 
@@ -99,7 +103,14 @@ void TransverseReinfConstraint :: assembleVector(FloatArray &answer, TimeStep *t
     if ( type == ExternalForcesVector ) {
         // The external forces have two contributions. On the additional equations for lambda, the load is simply zero.
         FloatArray stressLoad = Vec1(0);
+        // active boundary conditions are assembled in parallel: the lock guards the writes into answer
+#ifdef _OPENMP
+        if ( lock ) omp_set_lock(static_cast< omp_lock_t * >( lock ) );
+#endif
         answer.assemble(stressLoad, lambda_loc);
+#ifdef _OPENMP
+        if ( lock ) omp_unset_lock(static_cast< omp_lock_t * >( lock ) );
+#endif
     } else if ( type == InternalForcesVector ) {
         FloatMatrix Klam;
         FloatArray fe_lam, fe_u;
@@ -156,9 +167,15 @@ void TransverseReinfConstraint :: assembleVector(FloatArray &answer, TimeStep *t
                 fe_lam.negated();
                 fe_u.negated();
 
-                //Assemble
+                //Assemble (under the lock, see above)
+#ifdef _OPENMP
+                if ( lock ) omp_set_lock(static_cast< omp_lock_t * >( lock ) );
+#endif
                 answer.assemble(fe_u, loc);
                 answer.assemble(fe_lam, lambda_loc);
+#ifdef _OPENMP
+                if ( lock ) omp_unset_lock(static_cast< omp_lock_t * >( lock ) );
+#endif
             }
         } else {
             OOFEM_ERROR("Steel/concrete element mismatch")
@@ -219,8 +236,15 @@ void TransverseReinfConstraint :: assemble(SparseMtrx &answer, TimeStep *tStep,
                 Klam.negated();
                 KlamT.beTranspositionOf(Klam);
 
+                // active boundary conditions are assembled in parallel: the lock guards the writes into answer
+#ifdef _OPENMP
+                if ( lock ) omp_set_lock(static_cast< omp_lock_t * >( lock ) );
+#endif
                 answer.assemble(lambda_loc_r, loc_c, Klam);
                 answer.assemble(loc_r, lambda_loc_c, KlamT);
+#ifdef _OPENMP
+                if ( lock ) omp_unset_lock(static_cast< omp_lock_t * >( lock ) );
+#endif
             }
         } else {
             OOFEM_ERROR("Steel/concrete element mismatch")

@@ -251,6 +251,15 @@ public:
      */
     virtual bool hasCastingTimeSupport() const;
 
+    /**
+     * Whether the material can be evaluated at different integration points from several threads at the same
+     * time with a gain. False for the materials implemented in python: they are thread-safe, but every evaluation
+     * holds the interpreter lock (GIL), so that concurrent evaluations only contend for it and are much slower
+     * than serial ones. The parallel assembly loops evaluate the elements serially then (see
+     * Integral::assembleGroup_lhs).
+     */
+    virtual bool supportsConcurrentEvaluation() const { return true; }
+
     ///@name Access functions for internal states. Usually overloaded by new material models.
     //@{
     /**

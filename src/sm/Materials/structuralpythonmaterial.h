@@ -110,6 +110,8 @@ public:
     int giveIPValue(FloatArray &answer, GaussPoint *gp, InternalStateType type, TimeStep *tStep) override;
 
     const char *giveClassName() const override { return "StructuralPythonMaterial"; }
+    /// Every evaluation holds the interpreter lock (GIL): concurrent ones would only contend for it.
+    bool supportsConcurrentEvaluation() const override { return false; }
     const char *giveInputRecordName() const override { return _IFT_StructuralPythonMaterial_Name; }
 };
 

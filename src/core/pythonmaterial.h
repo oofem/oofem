@@ -108,6 +108,8 @@ public:
     ~PythonMaterial() override;
 
     const char *giveClassName() const override { return "PythonMaterial"; }
+    /// Every evaluation holds the interpreter lock (GIL): concurrent ones would only contend for it.
+    bool supportsConcurrentEvaluation() const override { return false; }
     const char *giveInputRecordName() const override { return "PythonMaterial"; }
 
     void initializeFrom(const std::shared_ptr<InputRecord> &ir) override;

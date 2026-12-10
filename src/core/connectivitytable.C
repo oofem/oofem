@@ -38,12 +38,16 @@
 #include "dofmanager.h"
 #include "feinterpol.h"
 #include "intarray.h"
+#include "dof.h"
+#include "logger.h"
+#include "unknownnumberingscheme.h"
 #include <set>
+#include <algorithm>
 
 
 namespace oofem {
 
-ConnectivityTable::ConnectivityTable(Domain * d) : domain(d), nodalConnectivity(), nodalConnectivityFlag(0), elementColoring(), elementColoringFlag(false)  
+ConnectivityTable::ConnectivityTable(Domain * d) : domain(d), nodalConnectivity(), nodalConnectivityFlag(0)
 {
 #ifdef _OPENMP
     omp_init_lock(&initLock);
@@ -54,7 +58,9 @@ void
 ConnectivityTable :: reset()
 {
     nodalConnectivityFlag = 0;
-    elementColoringFlag = false;
+    for ( auto &c : assemblyColoring ) {
+        c.epoch = -1;
+    }
 }
 
 void
@@ -186,41 +192,123 @@ ConnectivityTable::giveElementsWithNodes(IntArray &answer, const IntArray& nodes
     }
 }
 
-void 
-ConnectivityTable::buildElementColoring() {
-    // greedy coloring algorithm
-    // loop over elements
-    if (elementColoringFlag) {
-        return;
-    } else {
-        int nelems = domain->giveNumberOfElements();
-        elementColoring.resize(nelems);
-        elementColoring.zero();
-        for (auto &elem : domain->elementList) {
-            IntArray neighbors;
-            giveElementNeighbourList(neighbors, IntArray({elem->giveNumber()}));
-            IntArray neighborsColors;
-            for (auto val : neighbors) {
-                neighborsColors.insertSortedOnce(elementColoring.at(val));
+const std::vector< IntArray > *
+ConnectivityTable :: giveAssemblyColors(const UnknownNumberingScheme &s)
+{
+    int slot = s.giveLocationCacheSlot();
+    if ( slot < 0 || slot > 1 ) {
+        return nullptr;
+    }
+    AssemblyColoring &c = this->assemblyColoring [ slot ];
+    if ( c.epoch != Dof :: giveNumberingEpoch() || c.nelem != domain->giveNumberOfElements() ) {
+#ifdef _OPENMP
+        omp_set_lock(&initLock);
+#endif
+        if ( c.epoch != Dof :: giveNumberingEpoch() || c.nelem != domain->giveNumberOfElements() ) {
+            this->buildAssemblyColoring(c, s);
+        }
+#ifdef _OPENMP
+        omp_unset_lock(&initLock);
+#endif
+    }
+    return & c.colors;
+}
+
+
+std::vector< IntArray >
+ConnectivityTable :: colorByEquations(const std::vector< IntArray > &locs)
+{
+    int n = (int)locs.size();
+    int neq = 0;
+    for ( auto &loc : locs ) {
+        for ( int eq : loc ) {
+            neq = std::max(neq, eq);
+        }
+    }
+
+    // equation -> items using it (CSR)
+    std::vector< int > start(neq + 2, 0);
+    for ( auto &loc : locs ) {
+        for ( int eq : loc ) {
+            if ( eq > 0 ) {
+                start [ eq + 1 ]++;
             }
-            // find first unused color code in neighborsColor array
-            for (int c=1; true; c++) {
-                if (!neighborsColors.containsSorted(c)) {
-                    elementColoring.at(elem->giveNumber()) = c;
-                    break;
+        }
+    }
+    for ( int eq = 1; eq <= neq; eq++ ) {
+        start [ eq + 1 ] += start [ eq ];
+    }
+    std::vector< int > items(start [ neq + 1 ]), fill(start.begin(), start.end() - 1);
+    for ( int i = 0; i < n; i++ ) {
+        for ( int eq : locs [ i ] ) {
+            if ( eq > 0 ) {
+                items [ fill [ eq ]++ ] = i;
+            }
+        }
+    }
+
+    // greedy colouring in the given order: the smallest colour not used by an item sharing an
+    // equation (an item may list an equation twice, its own colour is not set yet)
+    std::vector< int > color(n, -1), usedBy;
+    int ncolors = 0;
+    for ( int i = 0; i < n; i++ ) {
+        for ( int eq : locs [ i ] ) {
+            if ( eq <= 0 ) {
+                continue;
+            }
+            for ( int k = start [ eq ]; k < start [ eq + 1 ]; k++ ) {
+                int ci = color [ items [ k ] ];
+                if ( ci >= 0 ) {
+                    usedBy [ ci ] = i;
                 }
             }
         }
-        elementColoringFlag = true;
+        int ci = 0;
+        while ( ci < ncolors && usedBy [ ci ] == i ) {
+            ci++;
+        }
+        if ( ci == ncolors ) {
+            ncolors++;
+            usedBy.push_back(-1);
+        }
+        color [ i ] = ci;
     }
+
+    std::vector< IntArray > colors(ncolors);
+    std::vector< int > count(ncolors, 0);
+    for ( int i = 0; i < n; i++ ) {
+        count [ color [ i ] ]++;
+    }
+    for ( int k = 0; k < ncolors; k++ ) {
+        colors [ k ].preallocate(count [ k ]);
+    }
+    for ( int i = 0; i < n; i++ ) {
+        colors [ color [ i ] ].followedBy(i);
+    }
+    return colors;
 }
 
-int 
-ConnectivityTable::getElementColor(int e) {
-    if (!elementColoringFlag) {
-        buildElementColoring();
+
+void
+ConnectivityTable :: buildAssemblyColoring(AssemblyColoring &c, const UnknownNumberingScheme &s)
+{
+    // the epoch is read before the location arrays: a renumbering during the build makes it stale
+    long epoch = Dof :: giveNumberingEpoch();
+    int nelem = domain->giveNumberOfElements();
+
+    std::vector< IntArray > locs(nelem);
+    for ( int i = 1; i <= nelem; i++ ) {
+        domain->giveElement(i)->giveLocationArray(locs [ i - 1 ], s);
     }
-    return elementColoring.at(e);
+    c.colors = colorByEquations(locs);
+    for ( auto &elems : c.colors ) {
+        for ( int &e : elems ) {
+            e++; // element numbers from the indices
+        }
+    }
+    c.epoch = epoch;
+    c.nelem = nelem;
+    OOFEM_LOG_DEBUG("ConnectivityTable: assembly colouring of %d elements, %d colours\n", nelem, (int)c.colors.size());
 }
 
 

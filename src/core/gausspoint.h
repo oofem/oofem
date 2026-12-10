@@ -115,8 +115,42 @@ protected:
     // layer and fibered material support
     /// List of slave integration points.
     std::vector< GaussPoint * > gaussPoints;
-    /// Status of e.g. material in point
-    std::map<int, std::unique_ptr<IntegrationPointStatus>> materialStatuses;
+    /**
+     * Statuses of e.g. the material in the point, by key (IntegrationPointStatusIDType).
+     * Almost every point has only the default status, which is read at every material
+     * evaluation: it is kept directly, without a lookup (and without the heap node of a map).
+     * The other keys, rarely used, are kept in a small vector sorted by key.
+     */
+    std::unique_ptr<IntegrationPointStatus> defaultStatus;
+    std::vector< std::pair< int, std::unique_ptr<IntegrationPointStatus> > > otherStatuses;
+
+    /// The status of given key, nullptr if it does not exist.
+    IntegrationPointStatus *findStatus(int key) const
+    {
+        if ( key == IPSID_Default ) {
+            return this->defaultStatus.get();
+        }
+        for ( auto const &entry : this->otherStatuses ) {
+            if ( entry.first == key ) {
+                return entry.second.get();
+            }
+        }
+        return nullptr;
+    }
+    /// Stores a new status of given key (an error if it exists already) and returns it.
+    IntegrationPointStatus *storeStatus(std::unique_ptr<IntegrationPointStatus> ptr, int key);
+    /// Calls f(status) for every status, in increasing order of the keys (the order of the former std::map).
+    template< class F >
+    void forEachStatus(F f) const
+    {
+        // keys are values of IntegrationPointStatusIDType, the default one (0) is the smallest
+        if ( this->defaultStatus ) {
+            f(* this->defaultStatus);
+        }
+        for ( auto const &entry : this->otherStatuses ) {
+            f(* entry.second);
+        }
+    }
 
 public:
     /**
@@ -205,9 +239,9 @@ public:
     /**
      * Returns reference to associated material status (NULL if not defined).
      */
-    IntegrationPointStatus *giveMaterialStatus(IntegrationPointStatusIDType key=IPSID_Default) { return this->materialStatuses.at(key).get(); }
-    const IntegrationPointStatus *giveMaterialStatus(IntegrationPointStatusIDType key=IPSID_Default) const { return this->materialStatuses.at(key).get(); }
-    bool hasMaterialStatus(IntegrationPointStatusIDType key=IPSID_Default) const { return this->materialStatuses.find(key) != this->materialStatuses.end(); }
+    IntegrationPointStatus *giveMaterialStatus(IntegrationPointStatusIDType key=IPSID_Default) { return this->findStatus(key); }
+    const IntegrationPointStatus *giveMaterialStatus(IntegrationPointStatusIDType key=IPSID_Default) const { return this->findStatus(key); }
+    bool hasMaterialStatus(IntegrationPointStatusIDType key=IPSID_Default) const { return this->findStatus(key) != nullptr; }
     
     /**
      * Sets Material status managed by receiver.
@@ -216,11 +250,7 @@ public:
      */
     IntegrationPointStatus *setMaterialStatus(std::unique_ptr<IntegrationPointStatus> ptr, IntegrationPointStatusIDType key=IPSID_Default)
     {
-        if ( this->materialStatuses.find(key) != this->materialStatuses.end() ) {
-            OOFEM_ERROR("status already exist");
-        }
-        this->materialStatuses[key]=std::move(ptr);
-        return this->materialStatuses[key].get();
+        return this->storeStatus(std::move(ptr), key);
     }
     /**
      * Returns index-th slave gauss point of receiver.
@@ -268,11 +298,7 @@ public:
      */
     IntegrationPointStatus *__setMaterialStatus(IntegrationPointStatus* ptr, IntegrationPointStatusIDType key=IPSID_Default)
     {
-        if ( this->materialStatuses.find(key) != this->materialStatuses.end() ) {
-            OOFEM_ERROR("status already exist");
-        }
-        this->materialStatuses[key]=std::unique_ptr<IntegrationPointStatus>(ptr);
-        return this->materialStatuses[key].get();
+        return this->storeStatus(std::unique_ptr<IntegrationPointStatus>(ptr), key);
     }
 
     friend class LayeredCrossSection;

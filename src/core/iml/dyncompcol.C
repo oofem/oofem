@@ -433,9 +433,13 @@ void DynCompCol :: checkSizeTowards(const IntArray &rloc, const IntArray &cloc)
 
 void DynCompCol :: growTo(int ns)
 {
-    if ( ns > nColumns ) {
+    // The storage is compared by itself: nColumns may already be ns while the storage is empty
+    // (buildInternalStructure clears it; the constructor sets the size without allocating).
+    if ( ns > (int)columns.size() ) {
         columns.resize(ns);
         rowind.resize(ns);
+    }
+    if ( ns > nColumns ) {
         nColumns = nRows = ns;
     }
 }

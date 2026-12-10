@@ -66,8 +66,10 @@ ConvergedReason PardisoProjectOrgSolver :: solve(SparseMtrx &A, FloatArray &b, F
         }
     }
 
-    // Pardiso's CGS-implementation can't handle b = 0.
+    // Pardiso's CGS-implementation can't handle b = 0. The solution is then zero (x may hold a previous one).
     if ( b.computeSquaredNorm() == 0 ) {
+        x.resize( b.giveSize() );
+        x.zero();
         return CR_CONVERGED;
     }
 

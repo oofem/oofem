@@ -36,6 +36,7 @@
 #define dof_h
 
 #include <cstdio>
+#include <atomic>
 
 #include "oofemenv.h"
 #include "floatarray.h"
@@ -99,7 +100,26 @@ protected:
     /// Physical meaning of DOF.
     DofIDItem dofID;
 
+private:
+    /// Process-wide counter of changes of the equation numbering, see giveNumberingEpoch().
+    static std::atomic< long >numberingEpoch;
+
 public:
+    /**
+     * Returns a process-wide counter of the changes that can alter the location arrays (code
+     * numbers) of elements: assignment of equation numbers to DOFs and creation or deletion of
+     * DOFs. Caches of location arrays (Element::giveLocationArray) store the value at which they
+     * were computed and are recomputed when it has changed since.
+     *
+     * The counter is global rather than per domain or engineering model: numbering one problem
+     * only causes needless (but correct) recomputation of the caches of the others.
+     * Relaxed atomics suffice, because DOFs are numbered, created and deleted outside of the
+     * parallel assembly loops, which only read the counter; the start of a parallel region
+     * orders these operations.
+     */
+    static long giveNumberingEpoch() { return numberingEpoch.load(std :: memory_order_relaxed); }
+    /// Records a change of the equation numbering or of the set of DOFs (see giveNumberingEpoch()).
+    static void bumpNumberingEpoch() { numberingEpoch.fetch_add(1, std :: memory_order_relaxed); }
 
     /**
      * Constructor. Creates DOF with number i, belonging to DofManager aNode and with
@@ -109,8 +129,8 @@ public:
      * @see cltypes.h, DofIDItem type
      */
     Dof(DofManager * aNode, DofIDItem id = Undef);
-    /// Destructor.
-    virtual ~Dof() { }
+    /// Destructor. Removing a DOF changes the location arrays of the elements sharing its DofManager.
+    virtual ~Dof() { bumpNumberingEpoch(); }
 
     /// Returns the type of the receiver.
     virtual dofType giveDofType() = 0;

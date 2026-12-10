@@ -8,3 +8,6 @@
 [submodule "extern/catch2"]
 	path = extern/catch2
 	url = https://github.com/catchorg/Catch2.git
+[submodule "extern/amgcl"]
+	path = extern/amgcl
+	url = https://github.com/ddemidov/amgcl
