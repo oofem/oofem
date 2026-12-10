@@ -383,6 +383,15 @@ public:
     static FloatArrayF< 6 >applyElasticCompliance(const FloatArrayF< 6 > &stress, double EModulus, double nu);
 
     static double computeStressNorm(const FloatArrayF< 6 > &stress);
+    /**
+     * Computes the norm of the strain tensor from the strain vector in engineering
+     * notation. The engineering shear components are twice the tensor components,
+     * so their squares carry the factor 1/2, as opposed to the factor 2 that
+     * computeStressNorm applies to the shear stresses.
+     * @param strain Strain vector in engineering notation.
+     * @return Norm of the corresponding second-order tensor.
+     */
+    static double computeStrainNorm(const FloatArrayF< 6 > &strain);
 
     static double computeFirstInvariant(const FloatArrayF< 6 > &s);
     static double computeSecondStressInvariant(const FloatArrayF< 6 > &s);
